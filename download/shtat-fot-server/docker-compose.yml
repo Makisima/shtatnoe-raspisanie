@@ -1,0 +1,86 @@
+# docker-compose.yml — полноценный production-стек для VPS
+# Состав:
+#   - db: PostgreSQL 16 (с volume для данных)
+#   - app: Next.js (ваше приложение)
+#   - web: Nginx reverse-proxy (TLS termination)
+#
+# Использование:
+#   1. Скопируйте .env.example в .env, заполните
+#   2. docker compose build
+#   3. docker compose up -d
+#   4. Приложение будет доступно на http://localhost:8080 (или 443 с TLS)
+#
+# Для production: отредактируйте nginx.conf (либо отключите web-сервис если у вас
+# есть внешний reverse-proxy), настройте домен и сертификаты (Certbot / Caddy).
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: shtat-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-shtat_fot}
+      POSTGRES_USER: ${POSTGRES_USER:-shtat}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-shtat} -d ${POSTGRES_DB:-shtat_fot}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - shtat-internal
+    # Раскомментируйте для внешнего доступа к БД (не рекомендуется в prod):
+    # ports:
+    #   - "5432:5432"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: shtat-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Connection string к PostgreSQL внутри docker-сети
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-shtat}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-shtat_fot}?schema=public"
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?Set NEXTAUTH_URL in .env}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?Set NEXTAUTH_SECRET in .env}
+      # Для посева при первом старте
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@intercross.ru}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in .env}
+    networks:
+      - shtat-internal
+      - shtat-edge
+    # Раскомментируйте для прямого доступа без Nginx:
+    # ports:
+    #   - "3000:3000"
+
+  web:
+    image: nginx:alpine
+    container_name: shtat-web
+    restart: unless-stopped
+    depends_on:
+      - app
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # Для TLS: смонтируйте сертификаты и раскомментируйте
+      # - ./certs:/etc/nginx/certs:ro
+    ports:
+      - "${WEB_PORT:-8080}:80"
+      # - "443:443"
+    networks:
+      - shtat-edge
+
+volumes:
+  db_data:
+
+networks:
+  shtat-internal:
+    driver: bridge
+  shtat-edge:
+    driver: bridge

@@ -1,0 +1,128 @@
+// Штатное расписание + ФОТ — Prisma schema для PostgreSQL (Supabase или любой managed PG)
+//
+// Использование:
+//   1. Установите DATABASE_URL в .env (connection string Supabase)
+//   2. npx prisma generate
+//   3. npx prisma db push   (первая инициализация) или npx prisma migrate dev
+//
+// В отличие от sandbox-версии (SQLite), здесь используются:
+//   - enum для NodeType, UserRole
+//   - Json для payload (variants, tax-settings, audit-log)
+//   - text[] там где нужны массивы (не используется напрямую, но доступно)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  // Если используете пул Supabase (pgBouncer) — включите directUrl для миграций:
+  // directUrl = env("DIRECT_DATABASE_URL")
+}
+
+// ───────────────────────────── Users & Auth
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  role         UserRole @default(VIEWER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  variants     Variant[]
+  auditLogs    AuditLog[]
+
+  @@index([role])
+  @@index([isActive])
+}
+
+enum UserRole {
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+// ───────────────────────────── Org tree (current working state)
+// Единственная company — корень. Остальные узлы ссылаются на parentId.
+model OrgNode {
+  id        String   @id @default(cuid())
+  type      NodeType
+  parentId  String?
+  parent    OrgNode?  @relation("NodeChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children  OrgNode[] @relation("NodeChildren")
+
+  name             String
+  shortDescription String?
+  fullCharter      String?
+
+  // Поля должности (position)
+  plannedRate      Float?
+  salary           Float?
+  allowances       String?
+  instructionShort String?
+  instructionFull  String?
+
+  // Поля сотрудника (employee)
+  rate      Float?
+  status    String?
+  isVacancy Boolean @default(false)
+
+  // UI
+  color     String?
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([parentId])
+  @@index([type])
+}
+
+enum NodeType {
+  company
+  department
+  position
+  employee
+}
+
+// ───────────────────────────── Variants (saved snapshots)
+model Variant {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  // JSON-снимок: { nodes, interactions, positionOverrides, taxParams, themeId, ... }
+  payload     Json
+  isAuto      Boolean  @default(false)
+  createdBy   String?
+  author      User?    @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdBy])
+}
+
+// ───────────────────────────── Tax settings (singleton row id='default')
+model TaxSettings {
+  id        String   @id @default("default")
+  payload   Json
+  updatedAt DateTime @updatedAt
+}
+
+// ───────────────────────────── Audit log
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
