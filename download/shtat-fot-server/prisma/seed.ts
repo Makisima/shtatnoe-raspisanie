@@ -2,7 +2,7 @@
 // Запуск:  npx prisma db seed    (нужна запись "prisma.seed" в package.json)
 //   или:   bunx tsx prisma/seed.ts
 //
-// После посева войдите как admin@intercross.ru / admin123
+// После посева войдите как sale@intercross.pro / admin123
 // (не забудьте сменить пароль в проде!)
 
 import { PrismaClient } from '@prisma/client'
@@ -21,13 +21,13 @@ async function main() {
     )
     await prisma.user.create({
       data: {
-        email: process.env.SEED_ADMIN_EMAIL || 'admin@intercross.ru',
+        email: process.env.SEED_ADMIN_EMAIL || 'sale@intercross.pro',
         name: 'Администратор',
         role: 'ADMIN',
         passwordHash,
       },
     })
-    console.log('✓ Создан admin@intercross.ru / admin123 (смените пароль!)')
+    console.log('✓ Создан sale@intercross.pro / admin123 (смените пароль!)')
   }
 
   // Если есть организация — ничего не делаем
@@ -131,7 +131,7 @@ async function main() {
     update: {},
   })
 
-  console.log('✓ Посев завершён. Войдите как admin@intercross.ru / admin123')
+  console.log('✓ Посев завершён. Войдите как sale@intercross.pro / admin123')
 }
 
 main()

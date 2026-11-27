@@ -51,7 +51,7 @@ services:
       NEXTAUTH_URL: ${NEXTAUTH_URL:?Set NEXTAUTH_URL in .env}
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?Set NEXTAUTH_SECRET in .env}
       # Для посева при первом старте
-      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@intercross.ru}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-sale@intercross.pro}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in .env}
     networks:
       - shtat-internal

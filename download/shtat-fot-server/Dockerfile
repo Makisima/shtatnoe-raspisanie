@@ -24,7 +24,7 @@ COPY . .
 
 # Env для build
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV NEXTAUTH_URL="https://shtat.intercross.example.ru"
+ENV NEXTAUTH_URL="https://shtat.intercross.pro"
 ENV NEXTAUTH_SECRET="placeholder-replaced-at-runtime"
 
 # Build Next.js (standalone output)

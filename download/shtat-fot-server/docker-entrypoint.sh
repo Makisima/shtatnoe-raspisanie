@@ -21,7 +21,7 @@ if [ "$USER_COUNT" = "0" ]; then
     const p = new PrismaClient();
     (async () => {
       const h = await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD || 'admin123', 10);
-      await p.user.create({ data: { email: process.env.SEED_ADMIN_EMAIL || 'admin@intercross.ru', name: 'Администратор', role: 'ADMIN', passwordHash: h } });
+      await p.user.create({ data: { email: process.env.SEED_ADMIN_EMAIL || 'sale@intercross.pro', name: 'Администратор', role: 'ADMIN', passwordHash: h } });
       console.log('✓ admin created');
       await p.\$disconnect();
     })();

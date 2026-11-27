@@ -18,7 +18,7 @@ export async function POST() {
   // Создаём админа
   const admin = await db.user.create({
     data: {
-      email: 'admin@intercross.ru',
+      email: 'sale@intercross.pro',
       name: 'Администратор',
       role: 'ADMIN',
       passwordHash: await bcrypt.hash('admin123', 10),
@@ -122,6 +122,6 @@ export async function POST() {
   return NextResponse.json({
     ok: true,
     admin: { email: admin.email },
-    message: 'Bootstrap выполнен. Войдите как admin@intercross.ru / admin123',
+    message: 'Bootstrap выполнен. Войдите как sale@intercross.pro / admin123',
   })
 }
