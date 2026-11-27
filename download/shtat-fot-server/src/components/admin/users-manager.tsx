@@ -214,7 +214,7 @@ function CreateUserDialog({
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="user@intercross.pro"
+            placeholder="user@interkross.pro"
           />
         </div>
         <div className="space-y-2">

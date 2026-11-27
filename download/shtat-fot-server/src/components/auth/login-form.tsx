@@ -10,7 +10,7 @@ import { Building2, Loader2, Database } from 'lucide-react'
 import { toast } from 'sonner'
 
 export function LoginForm() {
-  const [email, setEmail] = useState('sale@intercross.pro')
+  const [email, setEmail] = useState('sale@interkross.pro')
   const [password, setPassword] = useState('admin123')
   const [loading, setLoading] = useState(false)
   const [bootstrapping, setBootstrapping] = useState(false)
@@ -41,8 +41,8 @@ export function LoginForm() {
       if (!res.ok) {
         toast.error(data.error || 'Bootstrap уже выполнен — войдите под существующим админом')
       } else {
-        toast.success('БД инициализирована. Теперь войдите под sale@intercross.pro / admin123')
-        setEmail('sale@intercross.pro')
+        toast.success('БД инициализирована. Теперь войдите под sale@interkross.pro / admin123')
+        setEmail('sale@interkross.pro')
         setPassword('admin123')
       }
     } finally {
@@ -116,7 +116,7 @@ export function LoginForm() {
             </Button>
 
             <div className="text-xs text-muted-foreground text-center pt-2 border-t">
-              Демо-доступ: <code className="font-mono">sale@intercross.pro</code> / <code className="font-mono">admin123</code>
+              Демо-доступ: <code className="font-mono">sale@interkross.pro</code> / <code className="font-mono">admin123</code>
             </div>
           </form>
         </CardContent>

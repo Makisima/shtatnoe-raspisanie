@@ -68,7 +68,7 @@ shtat-fot-server/
 ## Демо-доступ
 
 После первого посева:
-- Email: `sale@intercross.pro`
+- Email: `sale@interkross.pro`
 - Пароль: `admin123`
 - **Смените пароль сразу после первого входа!**
 

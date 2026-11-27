@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   }
 
   // Гарантируем наличие админа
-  const adminEmail = 'sale@intercross.pro'
+  const adminEmail = 'sale@interkross.pro'
   let admin = await db.user.findUnique({ where: { email: adminEmail } })
   if (!admin) {
     admin = await db.user.create({

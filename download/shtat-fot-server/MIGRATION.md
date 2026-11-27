@@ -183,7 +183,7 @@ npm run dev
 ```
 
 Откройте http://localhost:3000 — вы должны увидеть форму входа.
-Войдите как `sale@intercross.pro` / `admin123`.
+Войдите как `sale@interkross.pro` / `admin123`.
 **Сразу смените пароль** через админку пользователей.
 
 ---
@@ -470,8 +470,8 @@ POSTGRES_PASSWORD=<сильный-пароль-30+символов>
 DATABASE_URL=postgresql://shtat:<пароль>@db:5432/shtat_fot?schema=public
 
 NEXTAUTH_SECRET=<openssl-rand-base64-32>
-NEXTAUTH_URL=https://shtat.intercross.pro
-SEED_ADMIN_EMAIL=sale@intercross.pro
+NEXTAUTH_URL=https://shtat.interkross.pro
+SEED_ADMIN_EMAIL=sale@interkross.pro
 SEED_ADMIN_PASSWORD=<сильный-пароль-для-админа>
 
 WEB_PORT=80
@@ -503,7 +503,7 @@ docker compose logs -f app    # должно быть "✓ Ready"
 # Установите Caddy — он сам получает сертификаты
 sudo apt install caddy
 # /etc/caddy/Caddyfile:
-#   shtat.intercross.pro {
+#   shtat.interkross.pro {
 #     reverse_proxy localhost:8080
 #   }
 sudo systemctl reload caddy
@@ -516,12 +516,12 @@ sudo systemctl reload caddy
 ```bash
 # Установите certbot
 sudo apt install certbot
-sudo certbot certonly --standalone -d shtat.intercross.pro
+sudo certbot certonly --standalone -d shtat.interkross.pro
 
 # Смонтируйте сертификаты в docker-compose:
 # volumes:
-#   - /etc/letsencrypt/live/shtat.intercross.pro:/etc/nginx/certs:ro
-#   - /etc/letsencrypt/archive/shtat.intercross.pro:/etc/nginx/certs-archive:ro
+#   - /etc/letsencrypt/live/shtat.interkross.pro:/etc/nginx/certs:ro
+#   - /etc/letsencrypt/archive/shtat.interkross.pro:/etc/nginx/certs-archive:ro
 ```
 
 ### 6.6 Backup
@@ -568,7 +568,7 @@ DATABASE_URL="postgresql://postgres.xxxx:password@aws-0-region.pooler.supabase.c
 DIRECT_DATABASE_URL="postgresql://postgres.xxxx:password@aws-0-region.supabase.com:5432/postgres"
 
 NEXTAUTH_SECRET="<openssl-rand-base64-32>"
-NEXTAUTH_URL="https://shtat.intercross.pro"
+NEXTAUTH_URL="https://shtat.interkross.pro"
 ```
 
 ### 7.3 Раскомментируйте directUrl в schema.prisma
@@ -610,7 +610,7 @@ services:
 
 ## 8. Безопасность и продакшн-чеклист
 
-- [ ] **Сменить пароль admin** — сразу после первого входа войти как `sale@intercross.pro / admin123`, открыть «Пользователи», нажать «Сменить пароль»
+- [ ] **Сменить пароль admin** — сразу после первого входа войти как `sale@interkross.pro / admin123`, открыть «Пользователи», нажать «Сменить пароль»
 - [ ] **NEXTAUTH_SECRET** — уникальный для каждого окружения, не коммитить в git
 - [ ] **POSTGRES_PASSWORD** — 30+ символов, случайный
 - [ ] **HTTPS обязательно** — без TLS куки сессии перехватываются. Используйте Caddy/Certbot
