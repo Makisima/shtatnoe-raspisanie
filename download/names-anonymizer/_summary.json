@@ -1,0 +1,13 @@
+{
+  "total_unique_names": 224,
+  "male_count": 144,
+  "female_count": 80,
+  "records_in_2023_file": 212,
+  "records_in_2025_file": 128,
+  "output_files": {
+    "json": "/home/z/my-project/download/names-anonymizer/names-mapping.json",
+    "xlsx": "/home/z/my-project/download/names-anonymizer/names-mapping.xlsx",
+    "modified_seed_data": "/home/z/my-project/download/names-anonymizer/seed-data.ts",
+    "modified_seed_data_2025": "/home/z/my-project/download/names-anonymizer/seed-data-2025.ts"
+  }
+}
