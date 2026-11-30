@@ -1,7 +1,37 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# ============================================================
+# ПЕРСОНАЛЬНЫЕ ДАННЫЕ — НЕ ЗАГРУЖАТЬ НИКОГДА!
+# ============================================================
 
-# dependencies
-node_modules
+# Основные файлы с реальными ФИО и окладами сотрудников АО «Интеркросс»
+src/lib/seed-data.ts
+src/lib/seed-data-2025.ts
+src/lib/real-salaries.ts
+src/lib/charters.ts
+
+# Папки обмена данными (содержат реальные ФИО сотрудников)
+download/
+upload/
+
+# База данных SQLite с реальными данными
+db/
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-wal
+prisma/*.db-shm
+
+# Экспорты данных (могут содержать ПДн)
+data-export.json
+export-*.json
+*.json.backup
+exports/
+data/
+private/
+local-data/
+
+# ============================================================
+# ЗАВИСИМОСТИ И СБОРКА
+# ============================================================
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -10,45 +40,96 @@ node_modules
 !.yarn/releases
 !.yarn/versions
 
-# testing
-/coverage
+# Bun
+bun.lock
+bun.lockb
 
-# next.js
+# npm (опционально — можно закомментировать, если хотите коммитить lock)
+# package-lock.json
+
+# Next.js
 /.next/
 /out/
 
-# production
-/build
+# Production сборка
+/build/
+/dist/
 
-# misc
-.DS_Store
+# ============================================================
+# СЕКРЕТЫ И ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ
+# ============================================================
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env*.local
+
+# Ключи и сертификаты
 *.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa*
+id_dsa*
+*.ssh/
 
-# debug
+# ============================================================
+# ЛОГИ
+# ============================================================
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
-
-# env files (can opt-in for committing if needed)
-.env*
-
-# vercel
-.vercel
-
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
-local-*
-.claude
-.z-ai-config
-*.log
 dev.log
 dev.out.log
-test
-prompt
-
 server.log
-# Skills directory
+test.log
+
+# ============================================================
+# IDE, AI-АССИСТЕНТЫ, ВРЕМЕННЫЕ ФАЙЛЫ
+# ============================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-project
+*.sublime-workspace
+.claude
+.z-ai-config
 /skills/
+prompt
+prompt.md
+
+# ============================================================
+# ОС
+# ============================================================
+.DS_Store
+.DS_Store?
+Thumbs.db
+desktop.ini
+ehthumbs.db
+Desktop.ini
+local-*
+
+# ============================================================
+# ТИПИЗАЦИЯ И СБОРКА
+# ============================================================
+*.tsbuildinfo
+next-env.d.ts
+
+# ============================================================
+# ВЕРСИЯ И ДРУГОЕ
+# ============================================================
+.vercel
+
+# Тесты и покрытие
+/coverage/
+.nyc_output/
+
+# Временные файлы
+*.tmp
+*.temp
+*~
