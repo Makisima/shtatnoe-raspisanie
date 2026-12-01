@@ -1,93 +1,76 @@
 'use client'
 
+import { useMemo, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { LoginForm } from '@/components/auth/login-form'
-import { UserMenu } from '@/components/auth/user-menu'
-import { IsAdmin } from '@/components/auth/role-guard'
-import { OrgTreeView } from '@/components/org/org-tree-view'
+import { CompanyHeader } from '@/components/company-header'
+import { OrgTree } from '@/components/org-tree'
+import { OrgChart } from '@/components/org-chart'
+import { EmployeeCard } from '@/components/employee-card'
+import { DepartmentCard } from '@/components/department-card'
+import { PositionCard } from '@/components/position-card'
+import { InteractionsPanel } from '@/components/interactions-panel'
 import { UsersManager } from '@/components/admin/users-manager'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Building2, Users } from 'lucide-react'
-import { useState } from 'react'
+import { useUIStore } from '@/lib/ui-store'
+import { useOrgTree } from '@/lib/api-hooks'
+import { findNode, getPath } from '@/lib/tree-utils'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 
 export default function Home() {
   const { data: session, status } = useSession()
   const [tab, setTab] = useState('shtat')
+  
+  const { data, isLoading } = useOrgTree()
+  const selectedId = useUIStore((s) => s.selectedId)
+  const nodes = data?.tree || []
 
-  // Пока сессия проверяется
-  if (status === 'loading') {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-muted-foreground">
-        Загрузка…
-      </div>
-    )
+  const selected = useMemo(
+    () => (selectedId ? findNode(nodes, selectedId) : undefined),
+    [nodes, selectedId]
+  )
+
+  if (status === 'loading' || isLoading) {
+    return <div className="min-h-screen flex items-center justify-center">Загрузка…</div>
   }
 
-  // Не залогинен → форма входа
   if (!session?.user) {
     return <LoginForm />
   }
 
+  const renderCard = () => {
+    if (!selected) return <div className="p-4 text-muted-foreground">Выберите узел в схеме</div>
+    if (selected.type === 'employee') return <EmployeeCard node={selected} />
+    if (selected.type === 'position') return <PositionCard node={selected} />
+    return <DepartmentCard node={selected} />
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      {/* Header */}
-      <header className="border-b bg-white sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-              <Building2 className="w-5 h-5 text-primary" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-base font-semibold truncate">
-                Штатное расписание + ФОТ
-              </h1>
-              <p className="text-xs text-muted-foreground truncate">
-                АО «Интеркросс» — многопользовательский режим
-              </p>
-            </div>
-            <Badge variant="outline" className="ml-2 hidden sm:inline-flex">
-              v2 · серверная БД
-            </Badge>
-          </div>
-          <UserMenu />
-        </div>
-      </header>
-
-      {/* Main */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 py-6">
-        <Tabs value={tab} onValueChange={setTab}>
+    <div className="flex h-[100dvh] flex-col bg-background text-foreground">
+      <CompanyHeader />
+      
+      <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col min-h-0">
+        <div className="border-b px-4">
           <TabsList>
-            <TabsTrigger value="shtat" className="gap-2">
-              <Building2 className="w-4 h-4" />
-              Штатное расписание
-            </TabsTrigger>
-            <IsAdmin>
-              <TabsTrigger value="users" className="gap-2">
-                <Users className="w-4 h-4" />
-                Пользователи
-              </TabsTrigger>
-            </IsAdmin>
+            <TabsTrigger value="shtat">Штатное расписание</TabsTrigger>
+            {/* Здесь можно добавить таб Пользователи для админа */}
           </TabsList>
-
-          <TabsContent value="shtat" className="mt-4">
-            <OrgTreeView />
-          </TabsContent>
-
-          <IsAdmin>
-            <TabsContent value="users" className="mt-4">
-              <UsersManager />
-            </TabsContent>
-          </IsAdmin>
-        </Tabs>
-      </main>
-
-      <footer className="mt-auto border-t bg-white py-3">
-        <div className="max-w-7xl mx-auto px-4 text-xs text-muted-foreground text-center">
-          Демонстрационный референс · Next.js 16 · Prisma · NextAuth · PostgreSQL-ready
         </div>
-      </footer>
+
+        <TabsContent value="shtat" className="flex-1 min-h-0 m-0">
+          <ResizablePanelGroup direction="horizontal" className="h-full">
+            <ResizablePanel defaultSize={60} minSize={30}>
+              <OrgChart />
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize={40} minSize={30}>
+              <div className="h-full overflow-auto p-4">
+                {renderCard()}
+              </div>
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

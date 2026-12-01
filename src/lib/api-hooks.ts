@@ -7,7 +7,7 @@ import type { OrgNodeData, TaxParams, OrgTreeSnapshot, UserRole } from '@/lib/ty
 // ──────────────── Tree
 export function useOrgTree() {
   return useQuery<{
-    tree: OrgNodeData[]
+    nodes: OrgNodeData[]  // ← переименовать в "nodes"
     taxParams: TaxParams
   }>({
     queryKey: ['org-tree'],

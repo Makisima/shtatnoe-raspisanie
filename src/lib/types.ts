@@ -96,3 +96,7 @@ export interface OrgTreeSnapshot {
   chartScrollTop?: number
   taxParams?: TaxParams
 }
+// Алиасы для совместимости с клиентскими компонентами из shtatka
+export type OrgNode = OrgNodeData;
+export type InteractionKind = 'functional' | 'coordination' | 'information' | 'cooperation' | 'custom';
+export type ViewMode = 'view' | 'edit';
