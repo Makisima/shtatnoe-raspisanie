@@ -100,3 +100,14 @@ export interface OrgTreeSnapshot {
 export type OrgNode = OrgNodeData;
 export type InteractionKind = 'functional' | 'coordination' | 'information' | 'cooperation' | 'custom';
 export type ViewMode = 'view' | 'edit';
+export interface NodeRollup {
+  nodeId: string
+  headcount: number
+  totalRate: number
+  monthlyFot: number
+  annualFot: number
+  insuranceMonthly: InsuranceBreakdown
+  insuranceAnnual: InsuranceBreakdown
+  ndflAnnual: number
+  directChildren: number
+}

@@ -62,11 +62,14 @@ interface Props {
 
 export function DepartmentCard({ node }: Props) {
   const { data } = useOrgTree();
-  const nodes = data?.tree || [];
-  const interactions = data?.interactions || [];
+  // ИСПРАВЛЕНО: data.nodes (не data.tree) — нормализовано в api-hooks.ts
+  const nodes = data?.nodes || [];
+  // ИСПРАВЛЕНО: useOrgTree не возвращает interactions — пока пустой массив
+  const interactions: any[] = [];
   const taxParams = data?.taxParams;
 
-  const selectNode = useUIStore((s) => s.selectNode);
+  // ИСПРАВЛЕНО: в ui-store нет метода selectNode — есть setSelectedNodeId
+  const selectNode = useUIStore((s) => s.setSelectedNodeId);
   const viewMode = useUIStore((s) => s.viewMode);
   const isViewMode = viewMode === "view";
 

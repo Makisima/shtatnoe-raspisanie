@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useOrgStore } from "@/lib/store";
+// ИСПРАВЛЕНО: импортируем из новых мест, не из @/lib/store
+import { useUIStore } from "@/lib/ui-store";
+import { useUpdateNode } from "@/lib/api-hooks";
 import {
   Card,
   CardContent,
@@ -20,8 +22,9 @@ interface Props {
 }
 
 export function PositionInstruction({ node }: Props) {
-  const updatePosition = useOrgStore((s) => s.updatePosition);
-  const viewMode = useOrgStore((s) => s.viewMode);
+  // ИСПРАВЛЕНО: useUpdateNode() вместо useOrgStore(s => s.updatePosition)
+  const updateNode = useUpdateNode();
+  const viewMode = useUIStore((s) => s.viewMode);
   const isViewMode = viewMode === "view";
 
   const [editing, setEditing] = useState(false);
@@ -31,11 +34,17 @@ export function PositionInstruction({ node }: Props) {
   );
 
   const handleSave = () => {
-    updatePosition(node.id, {
-      instructionShort: shortDesc.trim(),
-      instructionFull: fullInstruction.trim(),
-    });
-    setEditing(false);
+    // ИСПРАВЛЕНО: updateNode.mutate({ id, ...patch }) вместо updatePosition(id, patch)
+    updateNode.mutate(
+      {
+        id: node.id,
+        instructionShort: shortDesc.trim(),
+        instructionFull: fullInstruction.trim(),
+      },
+      {
+        onSuccess: () => setEditing(false),
+      }
+    );
   };
 
   const handleCancel = () => {
@@ -58,6 +67,7 @@ export function PositionInstruction({ node }: Props) {
                 Должностные обязанности, права и ответственность для должности «{node.name}».
               </CardDescription>
             </div>
+            {/* isViewMode уже было — проверка корректная */}
             {!isViewMode && !editing && (
               <Button size="sm" onClick={() => setEditing(true)}>
                 <Pencil className="mr-1 h-3.5 w-3.5" /> Редактировать
@@ -91,7 +101,11 @@ export function PositionInstruction({ node }: Props) {
                 />
               </div>
               <div className="flex gap-2">
-                <Button size="sm" onClick={handleSave}>
+                <Button
+                  size="sm"
+                  onClick={handleSave}
+                  disabled={updateNode.isPending}
+                >
                   <Save className="mr-1 h-3.5 w-3.5" /> Сохранить
                 </Button>
                 <Button

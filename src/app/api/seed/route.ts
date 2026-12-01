@@ -140,7 +140,7 @@ export async function POST(req: Request) {
             parentId: pos.id,
             name: 'Вакансия',
             rate: 0,
-            status: 'vacant',
+            status: 'vacancy',
             isVacancy: true,
             sortOrder: 1,
           },

@@ -5,16 +5,23 @@ import { toast } from 'sonner'
 import type { OrgNodeData, TaxParams, OrgTreeSnapshot, UserRole } from '@/lib/types'
 
 // ──────────────── Tree
+// ВАЖНО: сервер /api/org/tree возвращает { tree, taxParams }, но клиент работает с { nodes, taxParams }.
+// Здесь нормализуем ответ — на случай если сервер вернёт tree или nodes.
 export function useOrgTree() {
   return useQuery<{
-    nodes: OrgNodeData[]  // ← переименовать в "nodes"
+    nodes: OrgNodeData[]
     taxParams: TaxParams
   }>({
     queryKey: ['org-tree'],
     queryFn: async () => {
       const res = await fetch('/api/org/tree')
       if (!res.ok) throw new Error('Не удалось загрузить дерево')
-      return res.json()
+      const data = await res.json()
+      // Нормализация: сервер может вернуть tree или nodes
+      return {
+        nodes: data.nodes || data.tree || [],
+        taxParams: data.taxParams,
+      }
     },
   })
 }
@@ -47,6 +54,15 @@ export function useUpdateNode() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, ...patch }: Partial<OrgNodeData> & { id: string }) => {
+      // Поддержка псевдо-поля _delete для совместимости со старым API
+      if ('_delete' in patch && patch._delete) {
+        const res = await fetch(`/api/org/nodes/${id}`, { method: 'DELETE' })
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}))
+          throw new Error(err.error || 'Ошибка удаления')
+        }
+        return res.json()
+      }
       const res = await fetch(`/api/org/nodes/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

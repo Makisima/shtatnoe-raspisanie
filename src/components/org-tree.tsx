@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useOrgStore } from "@/lib/store";
+// ИСПРАВЛЕНО: импорты из новых мест
+import { useOrgTree, useCreateNode, useUpdateNode, useDeleteNode } from "@/lib/api-hooks";
+import { useUIStore } from "@/lib/ui-store";
 import { getChildren, rollupNode } from "@/lib/tree-utils";
 import { formatRubShort } from "@/lib/taxes";
 import type { OrgNode } from "@/lib/types";
@@ -11,6 +13,9 @@ import {
   Plus,
   Trash2,
   MoreHorizontal,
+  User,
+  Briefcase,
+  Building2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,19 +35,24 @@ interface TreeNodeProps {
 }
 
 function TreeNode({ node, depth }: TreeNodeProps) {
-  const nodes = useOrgStore((s) => s.nodes);
-  const expandedIds = useOrgStore((s) => s.expandedIds);
-  const selectedId = useOrgStore((s) => s.selectedId);
-  const selectNode = useOrgStore((s) => s.selectNode);
-  const toggleExpand = useOrgStore((s) => s.toggleExpand);
-  const removeNode = useOrgStore((s) => s.removeNode);
-  const addDepartment = useOrgStore((s) => s.addDepartment);
-  const addEmployee = useOrgStore((s) => s.addEmployee);
-  const viewMode = useOrgStore((s) => s.viewMode);
+  // ИСПРАВЛЕНО: все данные из useOrgTree, UI из useUIStore
+  const { data } = useOrgTree();
+  const nodes = data?.nodes || [];
+  const taxParams = data?.taxParams;
+
+  const expandedIds = useUIStore((s) => s.expandedIds);
+  const selectedNodeId = useUIStore((s) => s.selectedNodeId);
+  const setSelectedNodeId = useUIStore((s) => s.setSelectedNodeId);
+  const toggleExpand = useUIStore((s) => s.toggleExpand);
+  const viewMode = useUIStore((s) => s.viewMode);
   const isViewMode = viewMode === "view";
 
+  const createNode = useCreateNode();
+  const updateNode = useUpdateNode();
+  const deleteNode = useDeleteNode();
+
   const isExpanded = expandedIds.includes(node.id);
-  const isSelected = selectedId === node.id;
+  const isSelected = selectedNodeId === node.id;
   const hasChildren = nodes.some((n) => n.parentId === node.id);
 
   const children = useMemo(
@@ -50,12 +60,22 @@ function TreeNode({ node, depth }: TreeNodeProps) {
     [nodes, node.id, isExpanded],
   );
 
+  // ИСПРАВЛЕНО: передаём taxParams третьим аргументом
   const rollup = useMemo(
-    () => (node.type === "employee" ? null : rollupNode(nodes, node.id)),
-    [nodes, node.id, node.type],
+    () => (node.type === "employee" || !taxParams ? null : rollupNode(nodes, node.id, taxParams)),
+    [nodes, node.id, node.type, taxParams],
   );
 
   const iconNode = renderNodeIcon(node);
+
+  // Обёртки для сохранения сигнатуры
+  const addDepartment = (parentId: string, name: string) =>
+    createNode.mutate({ type: "department", parentId, name });
+  const addPosition = (parentId: string, name: string, salary: number, plannedRate: number) =>
+    createNode.mutate({ type: "position", parentId, name, salary, plannedRate });
+  const addEmployee = (parentId: string, name: string, rate: number) =>
+    createNode.mutate({ type: "employee", parentId, name, rate });
+  const removeNode = (id: string) => deleteNode.mutate(id);
 
   const handleAddDept = () => {
     const name = prompt("Название нового подразделения:");
@@ -65,16 +85,24 @@ function TreeNode({ node, depth }: TreeNodeProps) {
     }
   };
 
+  const handleAddPosition = () => {
+    const name = prompt("Название должности:");
+    if (!name) return;
+    const salaryStr = prompt("Оклад (руб/мес, полная ставка):", "80000") ?? "80000";
+    const salary = Number(salaryStr) || 0;
+    const rateStr = prompt("Штатная численность (ставок):", "1") ?? "1";
+    const plannedRate = Number(rateStr) || 1;
+    addPosition(node.id, name, salary, plannedRate);
+    if (!isExpanded) toggleExpand(node.id);
+  };
+
   const handleAddEmp = () => {
     const name = prompt("ФИО нового сотрудника:");
     if (!name) return;
-    const position = prompt("Должность:") ?? "";
-    if (!position) return;
-    const salaryStr = prompt("Оклад (руб/мес, полная ставка):", "80000") ?? "80000";
-    const salary = Number(salaryStr) || 0;
     const rateStr = prompt("Ставка (например 1, 0.5, 0.25):", "1") ?? "1";
     const rate = Number(rateStr) || 1;
-    addEmployee(node.id, { name, position, salary, allowances: 0, rate });
+    // В новой архитектуре сотрудник добавляется ПОД должность
+    addEmployee(node.id, name, rate);
     if (!isExpanded) toggleExpand(node.id);
   };
 
@@ -82,10 +110,7 @@ function TreeNode({ node, depth }: TreeNodeProps) {
     const label = node.type === "employee" ? "ФИО" : "Название";
     const newName = prompt(`${label}:`, node.name);
     if (newName && newName !== node.name) {
-      useOrgStore.getState().updateDepartment(node.id, { name: newName });
-      if (node.type === "employee") {
-        useOrgStore.getState().updateEmployee(node.id, { name: newName });
-      }
+      updateNode.mutate({ id: node.id, name: newName });
     }
   };
 
@@ -110,14 +135,14 @@ function TreeNode({ node, depth }: TreeNodeProps) {
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            selectNode(node.id);
+            setSelectedNodeId(node.id);
           } else if (e.key === "ArrowRight" && hasChildren && !isExpanded) {
             toggleExpand(node.id);
           } else if (e.key === "ArrowLeft" && hasChildren && isExpanded) {
             toggleExpand(node.id);
           }
         }}
-        onClick={() => selectNode(node.id)}
+        onClick={() => setSelectedNodeId(node.id)}
         className={cn(
           "group flex items-center gap-1 rounded-md px-1.5 py-1.5 cursor-pointer transition-colors",
           "hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -171,10 +196,10 @@ function TreeNode({ node, depth }: TreeNodeProps) {
               variant="outline"
               className={cn(
                 "px-1 py-0 text-[10px] font-normal",
-                STATUS_COLORS[node.status],
+                STATUS_COLORS[node.status as string] ?? "",
               )}
             >
-              {STATUS_LABELS[node.status]}
+              {STATUS_LABELS[node.status as string] ?? node.status}
             </Badge>
           )}
         {node.type === "employee" && node.rate !== undefined && (
@@ -204,6 +229,13 @@ function TreeNode({ node, depth }: TreeNodeProps) {
     );
   }
 
+  // ИСПРАВЛЕНО: контекстное меню адаптировано под иерархию
+  // company/department → "Add department" + "Add position"
+  // position → "Add employee"
+  const canAddDepartment = node.type === "company" || node.type === "department";
+  const canAddPosition = node.type === "department";
+  const canAddEmployee = node.type === "position";
+
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -215,14 +247,14 @@ function TreeNode({ node, depth }: TreeNodeProps) {
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              selectNode(node.id);
+              setSelectedNodeId(node.id);
             } else if (e.key === "ArrowRight" && hasChildren && !isExpanded) {
               toggleExpand(node.id);
             } else if (e.key === "ArrowLeft" && hasChildren && isExpanded) {
               toggleExpand(node.id);
             }
           }}
-          onClick={() => selectNode(node.id)}
+          onClick={() => setSelectedNodeId(node.id)}
           className={cn(
             "group flex items-center gap-1 rounded-md px-1.5 py-1.5 cursor-pointer transition-colors",
             "hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -230,7 +262,6 @@ function TreeNode({ node, depth }: TreeNodeProps) {
           )}
           style={{ paddingLeft: depth * 14 + 6 }}
         >
-          {/* expand/collapse */}
           {hasChildren ? (
             <button
               type="button"
@@ -264,16 +295,15 @@ function TreeNode({ node, depth }: TreeNodeProps) {
             {node.name}
           </span>
 
-          {/* badges */}
           {node.type === "employee" && node.status && node.status !== "active" && (
             <Badge
               variant="outline"
               className={cn(
                 "px-1 py-0 text-[10px] font-normal",
-                STATUS_COLORS[node.status],
+                STATUS_COLORS[node.status as string] ?? "",
               )}
             >
-              {STATUS_LABELS[node.status]}
+              {STATUS_LABELS[node.status as string] ?? node.status}
             </Badge>
           )}
           {node.type === "employee" && node.rate !== undefined && (
@@ -291,32 +321,40 @@ function TreeNode({ node, depth }: TreeNodeProps) {
             </span>
           )}
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleAddEmp();
-            }}
-            className="hidden h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground group-hover:flex"
-            title="Добавить сотрудника"
-            aria-label="Добавить сотрудника"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
+          {/* Быстрая кнопка добавления — зависит от типа узла */}
+          {canAddEmployee && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAddEmp();
+              }}
+              className="hidden h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground group-hover:flex"
+              title="Добавить сотрудника"
+              aria-label="Добавить сотрудника"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56">
-        {node.type !== "employee" && (
-          <>
-            <ContextMenuItem onClick={handleAddDept}>
-              <Plus className="mr-2 h-4 w-4" /> Добавить подразделение
-            </ContextMenuItem>
-            <ContextMenuItem onClick={handleAddEmp}>
-              <User className="mr-2 h-4 w-4" /> Добавить сотрудника
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-          </>
+        {canAddDepartment && (
+          <ContextMenuItem onClick={handleAddDept}>
+            <Building2 className="mr-2 h-4 w-4" /> Добавить подразделение
+          </ContextMenuItem>
         )}
+        {canAddPosition && (
+          <ContextMenuItem onClick={handleAddPosition}>
+            <Briefcase className="mr-2 h-4 w-4" /> Добавить должность
+          </ContextMenuItem>
+        )}
+        {canAddEmployee && (
+          <ContextMenuItem onClick={handleAddEmp}>
+            <User className="mr-2 h-4 w-4" /> Добавить сотрудника
+          </ContextMenuItem>
+        )}
+        <ContextMenuSeparator />
         <ContextMenuItem onClick={handleRename}>
           <MoreHorizontal className="mr-2 h-4 w-4" /> Переименовать
         </ContextMenuItem>
@@ -343,13 +381,11 @@ function TreeNode({ node, depth }: TreeNodeProps) {
   );
 }
 
-// импорт нужен для иконки User в меню
-import { User } from "lucide-react";
-
 export function OrgTree() {
-  const nodes = useOrgStore((s) => s.nodes);
-  const expandAll = useOrgStore((s) => s.expandAll);
-  const collapseAll = useOrgStore((s) => s.collapseAll);
+  const { data } = useOrgTree();
+  const nodes = data?.nodes || [];
+  const expandAll = useUIStore((s) => s.expandAll);
+  const collapseAll = useUIStore((s) => s.collapseAll);
   const [filter, setFilter] = useState("");
 
   const root = nodes.find((n) => n.type === "company");
@@ -357,11 +393,15 @@ export function OrgTree() {
   if (!root) {
     return (
       <div className="p-4 text-sm text-muted-foreground">
-        Структура пуста. Нажмите «Сбросить», чтобы загрузить демонстрационные
-        данные.
+        Структура пуста. Обратитесь к администратору для инициализации данных.
       </div>
     );
   }
+
+  const handleExpandAll = () => {
+    const allIds = nodes.map((n) => n.id);
+    expandAll(allIds);
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -375,7 +415,7 @@ export function OrgTree() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={expandAll}
+          onClick={handleExpandAll}
           className="h-8 px-2"
           title="Развернуть все"
         >
@@ -407,8 +447,9 @@ function FilteringTreeRoot({
   root: OrgNode;
   filter: string;
 }) {
-  const nodes = useOrgStore((s) => s.nodes);
-  const selectNode = useOrgStore((s) => s.selectNode);
+  const { data } = useOrgTree();
+  const nodes = data?.nodes || [];
+  const setSelectedNodeId = useUIStore((s) => s.setSelectedNodeId);
 
   if (!filter.trim()) {
     return <TreeNode node={root} depth={0} />;
@@ -418,8 +459,7 @@ function FilteringTreeRoot({
   const matches = nodes.filter(
     (n) =>
       n.type === "employee" &&
-      (n.name.toLowerCase().includes(q) ||
-        (n.position ?? "").toLowerCase().includes(q)),
+      n.name.toLowerCase().includes(q),
   );
 
   if (matches.length === 0) {
@@ -435,15 +475,12 @@ function FilteringTreeRoot({
       {matches.map((n) => (
         <button
           key={n.id}
-          onClick={() => selectNode(n.id)}
+          onClick={() => setSelectedNodeId(n.id)}
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
         >
           <User className="h-4 w-4 text-muted-foreground" />
           <div className="flex-1 truncate">
             <div className="truncate">{n.name}</div>
-            <div className="truncate text-xs text-muted-foreground">
-              {n.position}
-            </div>
           </div>
         </button>
       ))}

@@ -29,18 +29,23 @@ import { cn } from "@/lib/utils";
 export function CompanyHeader() {
   const { data, isLoading } = useOrgTree();
   const { data: variants } = useVariants();
-  
+
+  // ИСПРАВЛЕНО: добавлен viewMode для скрытия кнопок редактирования
+  const viewMode = useUIStore((s) => s.viewMode);
+  const isViewMode = viewMode === "view";
+
   const [showVariants, setShowVariants] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showTaxSettings, setShowTaxSettings] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
 
-  const nodes = data?.tree || [];
-  const interactions = data?.interactions || [];
+  // ИСПРАВЛЕНО: data.nodes (не data.tree) — нормализовано в api-hooks.ts
+  const nodes = data?.nodes || [];
+  // ИСПРАВЛЕНО: useOrgTree не возвращает interactions — убираем
   const taxParams = data?.taxParams;
 
   const root = nodes.find((n) => n.type === "company");
-  
+
   const rollup = useMemo(
     () => (root && taxParams ? rollupNode(nodes, root.id, taxParams) : null),
     [nodes, root, taxParams],
@@ -60,9 +65,9 @@ export function CompanyHeader() {
 
   const handleExport = () => {
     if (!data) return;
+    // ИСПРАВЛЕНО: data.nodes (не data.tree)
     const exportData = {
-      nodes: data.tree,
-      interactions: data.interactions,
+      nodes: data.nodes,
       taxParams: data.taxParams,
       exportedAt: new Date().toISOString(),
     };
@@ -92,23 +97,25 @@ export function CompanyHeader() {
               {root.name}
             </h1>
             <p className="truncate text-[11px] text-muted-foreground sm:text-xs">
-              {rollup.headcount} сотрудников · {rollup.totalRate.toFixed(2)} ставок ·{" "}
-              {interactions.length} связей
+              {rollup.headcount} сотрудников · {rollup.totalRate.toFixed(2)} ставок
             </p>
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setShowTaxSettings(true)}
-            className="h-8 px-2 sm:px-3"
-            title="Налоги и выплаты — ставки НДФЛ, страховых взносов, предельные базы"
-          >
-            <Percent className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Налоги и выплаты</span>
-            <span className="hidden sm:inline md:hidden">Налоги</span>
-          </Button>
+          {/* ИСПРАВЛЕНО: "Налоги и выплаты" скрыт в режиме просмотра (изменяет серверные данные) */}
+          {!isViewMode && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setShowTaxSettings(true)}
+              className="h-8 px-2 sm:px-3"
+              title="Налоги и выплаты — ставки НДФЛ, страховых взносов, предельные базы"
+            >
+              <Percent className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Налоги и выплаты</span>
+              <span className="hidden sm:inline md:hidden">Налоги</span>
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -211,7 +218,8 @@ export function CompanyHeader() {
             {topDepartments.map(({ node, rollup: r }) => (
               <span key={node.id} className="tabular-nums">
                 <button
-                  onClick={() => useUIStore.getState().selectNode(node.id)}
+                  // ИСПРАВЛЕНО: setSelectedNodeId (не selectNode — такого метода в ui-store нет)
+                  onClick={() => useUIStore.getState().setSelectedNodeId(node.id)}
                   className="font-medium text-foreground hover:underline"
                 >
                   {node.name}

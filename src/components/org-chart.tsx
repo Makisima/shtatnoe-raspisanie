@@ -170,11 +170,13 @@ function OrgNodeCard({
 }: NodeCardProps) {
   const updateNode = useUpdateNode();
 
-  const children = useMemo(() => getChildren(node.id, nodes), [node.id, nodes]);
+  // ИСПРАВЛЕНО: порядок аргументов — nodes первым, node.id вторым
+  const children = useMemo(() => getChildren(nodes, node.id), [nodes, node.id]);
 
+  // ИСПРАВЛЕНО: rollupNode(nodes, node.id, taxParams) — было nodes.id вместо node.id
   const rollup = useMemo(
-    () => rollupNode(nodes, nodes.id, taxParams),
-    [node.id, nodes, taxParams]
+    () => rollupNode(nodes, node.id, taxParams),
+    [nodes, node.id, taxParams]
   );
 
   const isSelected = selectedNodeId === node.id;
@@ -231,11 +233,11 @@ function OrgNodeCard({
               </div>
               <div className="flex justify-between font-medium">
                 <span>ФОТ/мес:</span>
-                <span>{formatRubShort(rollup.monthly)}</span>
+                <span>{formatRubShort(rollup.monthlyFot)}</span>
               </div>
               <div className="flex justify-between">
                 <span>ФОТ/год:</span>
-                <span>{formatRubShort(rollup.yearly)}</span>
+                <span>{formatRubShort(rollup.annualFot)}</span>
               </div>
             </div>
           ) : node.type === "position" ? (
@@ -250,7 +252,7 @@ function OrgNodeCard({
               </div>
               <div className="flex justify-between font-medium">
                 <span>ФОТ/мес:</span>
-                <span>{formatRubShort(rollup.monthly)}</span>
+                <span>{formatRubShort(rollup.monthlyFot)}</span>
               </div>
             </div>
           ) : null}

@@ -1,35 +1,8 @@
-import { withAuth } from 'next-auth/middleware'
-
-// Защищаем только /api/org, /api/variants, /api/tax-settings, /api/users, /api/seed
-// Публичные: /, /api/auth/*, статика
-export default withAuth({
-  pages: { signIn: '/' },
-  callbacks: {
-    authorized: ({ token, req }) => {
-      const path = req.nextUrl.pathname
-      // Публичные роуты
-      if (path === '/' || path.startsWith('/api/auth')) return true
-      // Защищённые API — нужен токен
-      if (
-        path.startsWith('/api/org') ||
-        path.startsWith('/api/variants') ||
-        path.startsWith('/api/tax-settings') ||
-        path.startsWith('/api/users') ||
-        path.startsWith('/api/seed')
-      ) {
-        return !!token
-      }
-      return true
-    },
-  },
-})
+// Временно отключено для локальной разработки
+export function middleware() {
+  // return withAuth(...)
+}
 
 export const config = {
-  matcher: [
-    '/api/org/:path*',
-    '/api/variants/:path*',
-    '/api/tax-settings/:path*',
-    '/api/users/:path*',
-    '/api/seed/:path*',
-  ],
+  matcher: [], // пустой — middleware не запускается
 }

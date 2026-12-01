@@ -1,8 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useOrgStore } from "@/lib/store";
+// ИСПРАВЛЕНО: импорты из новых мест
+import { useOrgTree } from "@/lib/api-hooks";
+import { useUIStore } from "@/lib/ui-store";
 import { findNode } from "@/lib/tree-utils";
+import type { Interaction, InteractionKind } from "@/lib/types";
 import {
   Card,
   CardContent,
@@ -23,17 +26,30 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Trash2, Network, Plus, ArrowRight } from "lucide-react";
 import { INTERACTION_LABELS, INTERACTION_COLORS } from "./org-helpers";
-import type { InteractionKind } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+// ВНИМАНИЕ: interactions пока хранятся в локальном state компонента.
+// В API нет /api/interactions — это поле не сохраняется на сервер.
+// Если нужно сохранять — нужно добавить модель Interaction в Prisma + API-роуты.
+// Пока это session-only: при перезагрузке страницы связи сбрасываются.
+
+let interactionCounter = 0;
+function makeInteractionId() {
+  interactionCounter += 1;
+  return `interaction_${Date.now().toString(36)}_${interactionCounter}`;
+}
+
 export function InteractionsPanel() {
-  const nodes = useOrgStore((s) => s.nodes);
-  const interactions = useOrgStore((s) => s.interactions);
-  const selectNode = useOrgStore((s) => s.selectNode);
-  const addInteraction = useOrgStore((s) => s.addInteraction);
-  const removeInteraction = useOrgStore((s) => s.removeInteraction);
-  const viewMode = useOrgStore((s) => s.viewMode);
+  // ИСПРАВЛЕНО: данные из useOrgTree, UI из useUIStore
+  const { data } = useOrgTree();
+  const nodes = data?.nodes || [];
+
+  const setSelectedNodeId = useUIStore((s) => s.setSelectedNodeId);
+  const viewMode = useUIStore((s) => s.viewMode);
   const isViewMode = viewMode === "view";
+
+  // Локальный state для interactions (не сохраняется на сервер)
+  const [interactions, setInteractions] = useState<Interaction[]>([]);
 
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
@@ -47,13 +63,24 @@ export function InteractionsPanel() {
 
   const handleAdd = () => {
     if (!fromId || !toId || fromId === toId) return;
-    addInteraction(fromId, toId, kind, note);
+    const newInteraction: Interaction = {
+      id: makeInteractionId(),
+      fromId,
+      toId,
+      kind,
+      note: note.trim() || undefined,
+    };
+    setInteractions((prev) => [...prev, newInteraction]);
     setNote("");
+  };
+
+  const handleRemove = (id: string) => {
+    setInteractions((prev) => prev.filter((i) => i.id !== id));
   };
 
   // Группировка по типам связей
   const grouped = useMemo(() => {
-    const map: Record<InteractionKind, typeof interactions> = {
+    const map: Record<InteractionKind, Interaction[]> = {
       functional: [],
       coordination: [],
       information: [],
@@ -78,6 +105,10 @@ export function InteractionsPanel() {
               Дополнительные неиерархические связи между узлами. Например, главный
               бухгалтер подчиняется гендиректору, но взаимодействует со всеми
               подразделениями по вопросам учёта.
+              <br />
+              <span className="text-xs text-amber-600">
+                Внимание: связи хранятся только в текущей сессии браузера. При перезагрузке страницы они сбрасываются.
+              </span>
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -92,7 +123,6 @@ export function InteractionsPanel() {
                   {candidates.map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.name}
-                      {c.position ? ` — ${c.position}` : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -108,7 +138,6 @@ export function InteractionsPanel() {
                   {candidates.map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.name}
-                      {c.position ? ` — ${c.position}` : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -186,14 +215,14 @@ export function InteractionsPanel() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
-                          onClick={() => from && selectNode(from.id)}
+                          onClick={() => from && setSelectedNodeId(from.id)}
                           className="font-medium hover:underline"
                         >
                           {from?.name ?? "—"}
                         </button>
                         <ArrowRight className="h-3 w-3 text-muted-foreground" />
                         <button
-                          onClick={() => to && selectNode(to.id)}
+                          onClick={() => to && setSelectedNodeId(to.id)}
                           className="font-medium hover:underline"
                         >
                           {to?.name ?? "—"}
@@ -209,7 +238,7 @@ export function InteractionsPanel() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => removeInteraction(i.id)}
+                        onClick={() => handleRemove(i.id)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
