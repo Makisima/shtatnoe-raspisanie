@@ -1,9 +1,21 @@
-// Domain types — совместимы с типами существующего проекта (types.ts)
-// Эти типы использует как сандбокс-референс, так и интегрируемый код в /download/
+// Domain types — канонические для клиента и сервера
 
 export type NodeType = 'company' | 'department' | 'position' | 'employee'
 export type UserRole = 'ADMIN' | 'EDITOR' | 'VIEWER'
-export type EmployeeStatus = 'active' | 'maternity' | 'vacation' | 'inactive'
+
+export type EmployeeStatus =
+  | 'active'
+  | 'maternity'
+  | 'parental_leave'
+  | 'internal_plurality'
+  | 'external_plurality'
+  | 'vacant'
+
+export interface CustomField {
+  id: string
+  key: string
+  value: string
+}
 
 export interface OrgNodeData {
   id: string
@@ -15,71 +27,72 @@ export interface OrgNodeData {
   // Поля должности
   plannedRate?: number | null
   salary?: number | null
-  allowances?: string | null
+  allowances?: number | null
   instructionShort?: string | null
   instructionFull?: string | null
   // Поля сотрудника
   rate?: number | null
-  status?: string | null
+  status?: EmployeeStatus | string | null
   isVacancy?: boolean
+  customFields?: CustomField[] | string | null // JSON-строка на сервере, массив в клиенте
   // UI
   color?: string | null
   sortOrder?: number
   children?: OrgNodeData[]
 }
 
+export interface Interaction {
+  id: string
+  fromId: string
+  toId: string
+  kind: 'functional' | 'coordination' | 'information' | 'cooperation' | 'custom'
+  note?: string
+}
+
+export interface PositionOverride {
+  x: number
+  y: number
+}
+
 export interface TaxParams {
-  ndflRate: number           // НДФЛ, % (обычно 13)
-  pensionRate: number        // ПФР, % (22)
-  socialRate: number         // ФСС, % (2.9)
-  medicalRate: number        // ФОМС, % (5.1)
-  injuryRate: number         // Травматизм, % (0.2–8.5, по умолч. 0.4)
-  pensionLimit: number       // Предельная база ПФР
-  socialLimit: number        // Предельная база ФСС
-  // После превышения лимита ставки снижаются
-  pensionRateOver: number    // 10%
-  socialRateOver: number     // 0%
+  year: number
+  pensionLimit: number
+  socialLimit: number
+  rates: {
+    pension: number
+    medical: number
+    social: number
+    injury: number
+  }
+  ratesOverLimit: {
+    pension: number
+    medical: number
+    social: number
+    injury: number
+  }
+  ndfl: {
+    baseRate: number
+    threshold: number
+    overRate: number
+  }
 }
 
 export const DEFAULT_TAX_PARAMS: TaxParams = {
-  ndflRate: 13,
-  pensionRate: 22,
-  socialRate: 2.9,
-  medicalRate: 5.1,
-  injuryRate: 0.4,
-  pensionLimit: 1965000,
-  socialLimit: 1465000,
-  pensionRateOver: 10,
-  socialRateOver: 0,
-}
-
-export interface VariantSummary {
-  id: string
-  name: string
-  description?: string | null
-  isAuto: boolean
-  createdBy?: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface VariantDetail extends VariantSummary {
-  payload: OrgTreeSnapshot
+  year: 2025,
+  pensionLimit: 2_759_000,
+  socialLimit: 2_220_000,
+  rates: { pension: 0.22, medical: 0.051, social: 0.029, injury: 0.002 },
+  ratesOverLimit: { pension: 0.10, medical: 0.051, social: 0, injury: 0.002 },
+  ndfl: { baseRate: 0.13, threshold: 5_000_000, overRate: 0.15 },
 }
 
 export interface OrgTreeSnapshot {
   nodes: OrgNodeData[]
-  taxParams?: TaxParams
+  interactions?: Interaction[]
+  positionOverrides?: Record<string, PositionOverride>
   themeId?: string
-}
-
-export interface AuditLogEntry {
-  id: string
-  userId?: string | null
-  userName?: string | null
-  action: string
-  entity: string
-  entityId?: string | null
-  details?: string | null
-  createdAt: string
+  chartZoom?: number
+  chartScrollLeft?: number
+  chartScrollTop?: number
+  taxParams?: TaxParams
 }

@@ -17,7 +17,6 @@ model User {
   email        String   @unique
   name         String?
   passwordHash String
-  // 'ADMIN' | 'EDITOR' | 'VIEWER'
   role         String   @default("VIEWER")
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
@@ -28,7 +27,6 @@ model User {
 }
 
 // ───────────────────────────── Org tree (current working state)
-// Единственная company — корень. Остальные узлы ссылаются на parentId.
 model OrgNode {
   id        String  @id @default(cuid())
   // 'company' | 'department' | 'position' | 'employee'
@@ -50,6 +48,7 @@ model OrgNode {
   rate       Float?
   status     String?
   isVacancy  Boolean  @default(false)
+  customFields String? // JSON-строка с произвольными полями сотрудника
   // UI
   color      String?
   sortOrder  Int      @default(0)
@@ -57,8 +56,28 @@ model OrgNode {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Связи взаимодействия (от кого / к кому)
+  interactionsFrom Interaction[] @relation("FromNode")
+  interactionsTo   Interaction[] @relation("ToNode")
+
   @@index([parentId])
   @@index([type])
+}
+
+// ───────────────────────────── Interactions (связи между узлами)
+model Interaction {
+  id        String   @id @default(cuid())
+  fromId    String
+  from      OrgNode  @relation("FromNode", fields: [fromId], references: [id], onDelete: Cascade)
+  toId      String
+  to        OrgNode  @relation("ToNode", fields: [toId], references: [id], onDelete: Cascade)
+  kind      String   // 'functional' | 'coordination' | 'information' | 'cooperation' | 'custom'
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fromId])
+  @@index([toId])
 }
 
 // ───────────────────────────── Variants (saved snapshots)
@@ -66,7 +85,7 @@ model Variant {
   id          String   @id @default(cuid())
   name        String
   description String?
-  // JSON: { nodes, interactions, positionOverrides, taxParams, themeId, ... }
+  // JSON: { nodes, interactions, positionOverrides, taxParams, themeId, chartZoom... }
   payload     String
   isAuto      Boolean  @default(false)
   createdBy   String?
@@ -78,12 +97,12 @@ model Variant {
 // ───────────────────────────── Tax settings (singleton row id='default')
 model TaxSettings {
   id        String   @id @default("default")
-  // JSON: { ndflRate, socialRates, limits, ... }
+  // JSON: вложенная структура TaxParams (как в клиенте)
   payload   String
   updatedAt DateTime @updatedAt
 }
 
-// ───────────────────────────── Audit log (optional, helpful for multi-user)
+// ───────────────────────────── Audit log
 model AuditLog {
   id        String   @id @default(cuid())
   userId    String?

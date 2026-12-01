@@ -16,7 +16,7 @@ interface CreateBody {
   fullCharter?: string
   plannedRate?: number
   salary?: number
-  allowances?: string
+  allowances?: number
   instructionShort?: string
   instructionFull?: string
   rate?: number
