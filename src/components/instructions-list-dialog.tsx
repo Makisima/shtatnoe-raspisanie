@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { useUIStore } from "@/lib/ui-store";
-import { useOrgTree, useUpdateNode } from "@/lib/api-hooks";
+import { useMemo, useState } from "react";
+import { useOrgStore } from "@/lib/store";
 import {
   Dialog,
   DialogContent,
@@ -12,36 +11,29 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import {
-  Search,
-  FileText,
-  ChevronDown,
-  ChevronRight,
-  Pencil,
+  BookOpen,
   Save,
   X,
-  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  Search,
 } from "lucide-react";
 import type { OrgNode } from "@/lib/types";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSelectNode?: (nodeId: string) => void;
 }
 
-export function InstructionsListDialog({
-  open,
-  onOpenChange,
-  onSelectNode,
-}: Props) {
-  const treeQuery = useOrgTree();
-  const updateNode = useUpdateNode();
-  const viewMode = useUIStore((s) => s.viewMode);
+export function InstructionsListDialog({ open, onOpenChange }: Props) {
+  const nodes = useOrgStore((s) => s.nodes);
+  const selectNode = useOrgStore((s) => s.selectNode);
+  const updatePosition = useOrgStore((s) => s.updatePosition);
+  const viewMode = useOrgStore((s) => s.viewMode);
   const isViewMode = viewMode === "view";
 
   const [search, setSearch] = useState("");
@@ -50,264 +42,254 @@ export function InstructionsListDialog({
   const [editShort, setEditShort] = useState("");
   const [editFull, setEditFull] = useState("");
 
-  // Получаем все узлы-должности (type === "position")
-  const positions = useMemo(() => {
-    if (!treeQuery.data) return [];
-    return treeQuery.data.nodes.filter((n) => n.type === "position");
-  }, [treeQuery.data]);
-
-  // Группируем по подразделениям
+  // Группировка должностей по подразделениям
   const grouped = useMemo(() => {
-    const map = new Map<string, OrgNode[]>();
+    const positions = nodes.filter((n) => n.type === "position");
+    const byDept = new Map<string, { dept: OrgNode; positions: OrgNode[] }>();
     for (const pos of positions) {
-      // Находим родительское подразделение
-      const parent = treeQuery.data?.nodes.find((n) => n.id === pos.parentId);
-      const deptName = parent?.name ?? "Без подразделения";
-      if (!map.has(deptName)) {
-        map.set(deptName, []);
+      if (!pos.parentId) continue;
+      const dept = nodes.find((n) => n.id === pos.parentId);
+      if (!dept) continue;
+      const key = dept.id;
+      if (!byDept.has(key)) {
+        byDept.set(key, { dept, positions: [] });
       }
-      map.get(deptName)!.push(pos);
+      byDept.get(key)!.positions.push(pos);
     }
-    return Array.from(map.entries());
-  }, [positions, treeQuery.data]);
+    let result = Array.from(byDept.values());
+    // Поиск
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      result = result
+        .map((g) => ({
+          ...g,
+          positions: g.positions.filter(
+            (p) =>
+              p.name.toLowerCase().includes(q) ||
+              (p.instructionShort ?? "").toLowerCase().includes(q) ||
+              g.dept.name.toLowerCase().includes(q),
+          ),
+        }))
+        .filter((g) => g.positions.length > 0);
+    }
+    // Сортировка
+    result.sort((a, b) => a.dept.name.localeCompare(b.dept.name, "ru"));
+    return result;
+  }, [nodes, search]);
 
-  // Фильтрация по поиску
-  const filtered = useMemo(() => {
-    if (!search.trim()) return grouped;
-    const q = search.toLowerCase();
-    return grouped
-      .map(([dept, positions]) => {
-        const filtered = positions.filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            dept.toLowerCase().includes(q)
-        );
-        return filtered.length > 0 ? ([dept, filtered] as [string, OrgNode[]]) : null;
-      })
-      .filter(Boolean) as [string, OrgNode[]][];
-  }, [grouped, search]);
+  const totalPositions = grouped.reduce((s, g) => s + g.positions.length, 0);
+  const withInstruction = grouped.reduce(
+    (s, g) => s + g.positions.filter((p) => p.instructionFull).length,
+    0,
+  );
 
-  const handleEdit = (node: OrgNode) => {
-    setEditingId(node.id);
-    setEditShort(node.instructionShort || "");
-    setEditFull(node.instructionFull || "");
+  const handleEdit = (pos: OrgNode) => {
+    setEditShort(pos.instructionShort ?? "");
+    setEditFull(pos.instructionFull ?? "");
+    setEditingId(pos.id);
   };
 
-  const handleSave = (node: OrgNode) => {
-    updateNode.mutate({
-      id: node.id,
+  const handleSave = () => {
+    if (!editingId) return;
+    updatePosition(editingId, {
       instructionShort: editShort.trim(),
       instructionFull: editFull.trim(),
     });
     setEditingId(null);
   };
 
-  const handleCancel = () => {
-    setEditingId(null);
-  };
-
-  const handleSelectNode = (nodeId: string) => {
-    onSelectNode?.(nodeId);
-    onOpenChange(false);
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl h-[80vh] flex flex-col">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-primary" />
+            <BookOpen className="h-5 w-5 text-primary" />
             Должностные инструкции
           </DialogTitle>
           <DialogDescription>
-            Список всех должностей с инструкциями. Поиск по названию или отделу.
+            Список всех должностей согласно штатному расписанию с должностными
+            инструкциями. Заполнено: {withInstruction} из {totalPositions}.
           </DialogDescription>
         </DialogHeader>
 
         {/* Поиск */}
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Поиск по должности или отделу…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
+            placeholder="Поиск по должности или отделу…"
+            className="pl-8"
           />
         </div>
 
-        {/* Статистика */}
-        <div className="flex gap-2 text-sm text-muted-foreground">
-          <span>Всего должностей: {positions.length}</span>
-          <Separator orientation="vertical" className="h-4" />
-          <span>
-            Заполнено:{" "}
-            {positions.filter((p) => p.instructionShort || p.instructionFull).length}
-          </span>
+        {/* Список по подразделениям */}
+        <div className="max-h-[60vh] space-y-2 overflow-auto">
+          {grouped.length === 0 ? (
+            <p className="text-center text-sm text-muted-foreground py-8">
+              Ничего не найдено.
+            </p>
+          ) : (
+            grouped.map(({ dept, positions }) => (
+              <div key={dept.id} className="rounded-md border">
+                <div className="bg-muted/30 px-3 py-2 text-sm font-medium">
+                  {dept.name}
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    ({positions.length} должностей)
+                  </span>
+                </div>
+                <div className="divide-y">
+                  {positions.map((pos) => {
+                    const isExpanded = expandedId === pos.id;
+                    const isEditing = editingId === pos.id;
+                    const hasInstruction = !!pos.instructionFull;
+                    return (
+                      <div key={pos.id}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedId(isExpanded ? null : pos.id)
+                          }
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/30"
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          )}
+                          <span className="truncate text-sm font-medium">
+                            {pos.name}
+                          </span>
+                          {hasInstruction ? (
+                            <Badge
+                              variant="outline"
+                              className="ml-auto shrink-0 text-[10px] border-emerald-500 text-emerald-700"
+                            >
+                              Заполнено
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="ml-auto shrink-0 text-[10px] text-muted-foreground"
+                            >
+                              Пусто
+                            </Badge>
+                          )}
+                        </button>
+                        {isExpanded && (
+                          <div className="space-y-3 border-t bg-muted/10 px-3 py-3">
+                            {isEditing ? (
+                              <>
+                                <div>
+                                  <Label className="text-xs">
+                                    Краткое описание обязанностей
+                                  </Label>
+                                  <Textarea
+                                    value={editShort}
+                                    onChange={(e) =>
+                                      setEditShort(e.target.value)
+                                    }
+                                    rows={2}
+                                    className="text-sm"
+                                  />
+                                </div>
+                                <div>
+                                  <Label className="text-xs">
+                                    Полная должностная инструкция
+                                  </Label>
+                                  <Textarea
+                                    value={editFull}
+                                    onChange={(e) =>
+                                      setEditFull(e.target.value)
+                                    }
+                                    rows={12}
+                                    className="text-sm"
+                                  />
+                                </div>
+                                <div className="flex gap-2">
+                                  <Button
+                                    size="sm"
+                                    onClick={handleSave}
+                                  >
+                                    <Save className="mr-1 h-3.5 w-3.5" />{" "}
+                                    Сохранить
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setEditingId(null)}
+                                  >
+                                    <X className="mr-1 h-3.5 w-3.5" /> Отмена
+                                  </Button>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div>
+                                  <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                    Краткое описание
+                                  </div>
+                                  <div className="text-sm">
+                                    {pos.instructionShort ? (
+                                      pos.instructionShort
+                                    ) : (
+                                      <span className="text-muted-foreground italic">
+                                        Не заполнено
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                {pos.instructionFull && (
+                                  <div>
+                                    <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                      Полная инструкция
+                                    </div>
+                                    <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border bg-background p-2 text-xs">
+                                      {pos.instructionFull}
+                                    </pre>
+                                  </div>
+                                )}
+                                <div className="flex gap-2">
+                                  {!isViewMode && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => handleEdit(pos)}
+                                    >
+                                      {hasInstruction
+                                        ? "Редактировать"
+                                        : "Заполнить"}
+                                    </Button>
+                                  )}
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      selectNode(pos.id);
+                                      onOpenChange(false);
+                                    }}
+                                  >
+                                    Открыть карточку должности →
+                                  </Button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
         </div>
 
-        {/* Список */}
-        <ScrollArea className="flex-1 border rounded-md">
-          <div className="p-4 space-y-4">
-            {filtered.length === 0 ? (
-              <p className="text-center text-muted-foreground py-8">
-                {search ? "Ничего не найдено" : "Нет должностей"}
-              </p>
-            ) : (
-              filtered.map(([dept, positions]) => (
-                <div key={dept} className="space-y-2">
-                  <h3 className="text-sm font-semibold text-primary">{dept}</h3>
-                  <div className="space-y-1">
-                    {positions.map((pos) => {
-                      const isExpanded = expandedId === pos.id;
-                      const isEditing = editingId === pos.id;
-                      const hasInstruction =
-                        pos.instructionShort || pos.instructionFull;
-
-                      return (
-                        <div key={pos.id} className="border rounded-md">
-                          {/* Заголовок строки */}
-                          <div
-                            className="flex items-center gap-2 p-3 cursor-pointer hover:bg-muted/50"
-                            onClick={() =>
-                              setExpandedId(isExpanded ? null : pos.id)
-                            }
-                          >
-                            {isExpanded ? (
-                              <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                            ) : (
-                              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                            )}
-                            <span className="flex-1 text-sm font-medium">
-                              {pos.name}
-                            </span>
-                            <Badge
-                              variant={hasInstruction ? "default" : "outline"}
-                              className="text-xs"
-                            >
-                              {hasInstruction ? "Заполнено" : "Пусто"}
-                            </Badge>
-                          </div>
-
-                          {/* Развёрнутое содержимое */}
-                          {isExpanded && (
-                            <div className="px-3 pb-3 space-y-3 border-t pt-3">
-                              {isEditing ? (
-                                <>
-                                  <div className="space-y-2">
-                                    <label className="text-xs font-medium text-muted-foreground">
-                                      Краткое описание
-                                    </label>
-                                    <Textarea
-                                      value={editShort}
-                                      onChange={(e) =>
-                                        setEditShort(e.target.value)
-                                      }
-                                      rows={2}
-                                      placeholder="Краткое описание обязанностей…"
-                                    />
-                                  </div>
-                                  <div className="space-y-2">
-                                    <label className="text-xs font-medium text-muted-foreground">
-                                      Полная инструкция
-                                    </label>
-                                    <Textarea
-                                      value={editFull}
-                                      onChange={(e) =>
-                                        setEditFull(e.target.value)
-                                      }
-                                      rows={8}
-                                      placeholder="Полный текст должностной инструкции…"
-                                      className="font-mono text-sm"
-                                    />
-                                  </div>
-                                  <div className="flex gap-2">
-                                    <Button
-                                      size="sm"
-                                      onClick={() => handleSave(pos)}
-                                      disabled={updateNode.isPending}
-                                    >
-                                      <Save className="mr-1 h-3.5 w-3.5" />
-                                      Сохранить
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      onClick={handleCancel}
-                                    >
-                                      <X className="mr-1 h-3.5 w-3.5" />
-                                      Отмена
-                                    </Button>
-                                  </div>
-                                </>
-                              ) : (
-                                <>
-                                  <div>
-                                    <h4 className="text-xs font-medium text-muted-foreground mb-1">
-                                      Краткое описание
-                                    </h4>
-                                    <p className="text-sm">
-                                      {pos.instructionShort || (
-                                        <span className="text-muted-foreground italic">
-                                          Не заполнено
-                                        </span>
-                                      )}
-                                    </p>
-                                  </div>
-                                  <div>
-                                    <h4 className="text-xs font-medium text-muted-foreground mb-1">
-                                      Полная инструкция
-                                    </h4>
-                                    {pos.instructionFull ? (
-                                      <div className="whitespace-pre-wrap text-sm border rounded-md p-3 bg-muted/20 max-h-48 overflow-y-auto">
-                                        {pos.instructionFull}
-                                      </div>
-                                    ) : (
-                                      <p className="text-sm text-muted-foreground italic">
-                                        Не заполнено
-                                      </p>
-                                    )}
-                                  </div>
-                                  <div className="flex gap-2">
-                                    {!isViewMode && (
-                                      <Button
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleEdit(pos);
-                                        }}
-                                      >
-                                        <Pencil className="mr-1 h-3.5 w-3.5" />
-                                        Редактировать
-                                      </Button>
-                                    )}
-                                    {onSelectNode && (
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleSelectNode(pos.id);
-                                        }}
-                                      >
-                                        <ArrowRight className="mr-1 h-3.5 w-3.5" />
-                                        Открыть карточку
-                                      </Button>
-                                    )}
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </ScrollArea>
+        <div className="flex justify-end border-t pt-3">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Закрыть
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );

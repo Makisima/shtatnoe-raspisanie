@@ -1,41 +1,53 @@
 "use client";
 
-import { useUIStore } from "@/lib/ui-store";
+import { useOrgStore } from "@/lib/store";
 import { Eye, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 
 export function ViewModeToggle() {
-  const viewMode = useUIStore((s) => s.viewMode);
-  const setViewMode = useUIStore((s) => s.setViewMode);
-
-  const isViewMode = viewMode === "view";
-
-  const handleToggle = () => {
-    setViewMode(isViewMode ? "edit" : "view");
-  };
+  const viewMode = useOrgStore((s) => s.viewMode);
+  const setViewMode = useOrgStore((s) => s.setViewMode);
 
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={handleToggle}
+    <div
       className={cn(
-        "flex items-center gap-2",
-        isViewMode && "bg-muted"
+        "flex items-center gap-1 rounded-md border bg-muted/40 p-0.5",
       )}
+      role="radiogroup"
+      aria-label="Режим работы"
     >
-      {isViewMode ? (
-        <>
-          <Eye className="h-4 w-4" />
-          <span className="hidden sm:inline">Режим просмотра</span>
-        </>
-      ) : (
-        <>
-          <Pencil className="h-4 w-4" />
-          <span className="hidden sm:inline">Режим редактирования</span>
-        </>
-      )}
-    </Button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={viewMode === "view"}
+        onClick={() => setViewMode("view")}
+        className={cn(
+          "flex h-7 items-center gap-1 rounded px-2 text-xs transition-colors",
+          viewMode === "view"
+            ? "bg-background shadow-sm font-medium"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+        title="Только просмотр — нельзя редактировать структуру и перемещать карточки"
+      >
+        <Eye className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">Просмотр</span>
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={viewMode === "edit"}
+        onClick={() => setViewMode("edit")}
+        className={cn(
+          "flex h-7 items-center gap-1 rounded px-2 text-xs transition-colors",
+          viewMode === "edit"
+            ? "bg-background shadow-sm font-medium"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+        title="Редактирование — можно добавлять/удалять узлы, перемещать карточки"
+      >
+        <Pencil className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">Редактирование</span>
+      </button>
+    </div>
   );
 }

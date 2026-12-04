@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useUIStore } from "@/lib/ui-store";
-import { useTaxSettings, useUpdateTaxSettings } from "@/lib/api-hooks";
-import { PRESET_THEMES } from "@/lib/themes";
+import { useState } from "react";
+import { useOrgStore } from "@/lib/store";
+import { PRESET_THEMES, getThemeById } from "@/lib/themes";
 import {
   Dialog,
   DialogContent,
@@ -12,488 +11,198 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Settings,
-  Save,
-  X,
-  Palette,
-  Percent,
-  Eye,
-  EyeOff,
-  Calendar,
-  TrendingUp,
-  TrendingDown,
-  Calculator,
-} from "lucide-react";
-import type { TaxParams } from "@/lib/types";
+import { Check, Palette } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-const RATE_LABELS: Record<string, string> = {
-  pension: "ПФР",
-  medical: "ФФОМС",
-  social: "ФСС",
-  injury: "Травматизм",
-};
-
-const NDFL_LABELS: Record<string, string> = {
-  baseRate: "Базовая ставка (%)",
-  threshold: "Порог (₽)",
-  overRate: "Ставка сверх порога (%)",
-};
-
 export function SettingsDialog({ open, onOpenChange }: Props) {
-  const taxQuery = useTaxSettings();
-  const updateTax = useUpdateTaxSettings();
-  const theme = useUIStore((s) => s.theme);
-  const setTheme = useUIStore((s) => s.setTheme);
-  const viewMode = useUIStore((s) => s.viewMode);
-  const setViewMode = useUIStore((s) => s.setViewMode);
+  const currentThemeId = useOrgStore((s) => s.currentThemeId);
+  const setTheme = useOrgStore((s) => s.setTheme);
 
-  const [editing, setEditing] = useState(false);
-  const [taxParams, setTaxParams] = useState<TaxParams | null>(null);
+  const [previewThemeId, setPreviewThemeId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (taxQuery.data) {
-      setTaxParams(taxQuery.data);
-      setEditing(false);
-    }
-  }, [taxQuery.data]);
+  const activeThemeId = previewThemeId ?? currentThemeId;
+  const activeTheme = getThemeById(activeThemeId);
 
-  const handleSave = () => {
-    if (!taxParams) return;
-    updateTax.mutate(taxParams, {
-      onSuccess: () => setEditing(false),
-    });
+  const handleSelect = (id: string) => {
+    // Превью без сохранения — пользователь видит, как будет выглядеть
+    setPreviewThemeId(id);
+    setTheme(id);
   };
-
-  const handleCancel = () => {
-    if (taxQuery.data) {
-      setTaxParams(taxQuery.data);
-    }
-    setEditing(false);
-  };
-
-  const handleThemeChange = (themeId: string) => {
-    setTheme(themeId);
-  };
-
-  const handleViewModeToggle = () => {
-    setViewMode(viewMode === "view" ? "edit" : "view");
-  };
-
-  // Хелперы для обновления вложенных объектов
-  const handleRateChange = (
-    group: "rates" | "ratesOverLimit",
-    key: string,
-    value: number
-  ) => {
-    if (!taxParams) return;
-    setTaxParams({
-      ...taxParams,
-      [group]: {
-        ...(taxParams[group] as Record<string, number>),
-        [key]: value,
-      },
-    });
-  };
-
-  const handleNdflChange = (key: string, value: number) => {
-    if (!taxParams) return;
-    setTaxParams({
-      ...taxParams,
-      ndfl: {
-        ...taxParams.ndfl,
-        [key]: value,
-      },
-    });
-  };
-
-  const handleLimitChange = (field: "pensionLimit" | "socialLimit", value: number) => {
-    if (!taxParams) return;
-    setTaxParams({ ...taxParams, [field]: value });
-  };
-
-  if (taxQuery.isLoading) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Настройки</DialogTitle>
-          </DialogHeader>
-          <div className="py-8 text-center text-muted-foreground">
-            Загрузка настроек…
-          </div>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  if (taxQuery.isError) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Настройки</DialogTitle>
-          </DialogHeader>
-          <div className="py-8 text-center text-destructive">
-            Ошибка загрузки: {taxQuery.error.message}
-          </div>
-        </DialogContent>
-      </Dialog>
-    );
-  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Settings className="h-5 w-5 text-primary" />
+            <Palette className="h-5 w-5 text-primary" />
             Настройки
           </DialogTitle>
           <DialogDescription>
-            Налоговые ставки, лимиты, цветовая тема и режим просмотра.
+            Выберите цветовую гамму приложения — фон, карточки, акценты.
+            Индивидуальные цвета отдельных карточек можно задать в их карточке
+            (кнопка «Цвет»). Текущая схема сохраняется вместе с вариантом
+            штатного расписания.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 max-h-[70vh] overflow-y-auto pr-2">
-          {/* Год и Лимиты */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <Calendar className="h-4 w-4" />
-              Год и предельные базы (лимиты)
-            </h3>
-
-            {taxParams && (
-              <div className="space-y-3">
-                {editing ? (
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="space-y-2">
-                      <Label className="text-xs">Расчётный год</Label>
-                      <Input type="number" value={taxParams.year} disabled />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-xs">Лимит ПФР (₽)</Label>
-                      <Input
-                        type="number"
-                        step="1000"
-                        value={taxParams.pensionLimit}
-                        onChange={(e) =>
-                          handleLimitChange(
-                            "pensionLimit",
-                            parseFloat(e.target.value) || 0
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-xs">Лимит ФСС (₽)</Label>
-                      <Input
-                        type="number"
-                        step="1000"
-                        value={taxParams.socialLimit}
-                        onChange={(e) =>
-                          handleLimitChange(
-                            "socialLimit",
-                            parseFloat(e.target.value) || 0
-                          )
-                        }
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-3 text-sm">
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">Год</div>
-                      <div className="font-medium">{taxParams.year}</div>
-                    </div>
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Лимит ПФР
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.pensionLimit.toLocaleString("ru-RU")} ₽
-                      </div>
-                    </div>
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Лимит ФСС
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.socialLimit.toLocaleString("ru-RU")} ₽
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Базовые ставки */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <TrendingUp className="h-4 w-4" />
-              Ставки в пределах лимита
-            </h3>
-
-            {taxParams && (
-              <div className="space-y-3">
-                {editing ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    {Object.entries(taxParams.rates).map(([key, value]) => (
-                      <div key={key} className="space-y-2">
-                        <Label className="text-xs">
-                          {RATE_LABELS[key] ?? key} (%)
-                        </Label>
-                        <Input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          max="100"
-                          value={value}
-                          onChange={(e) =>
-                            handleRateChange(
-                              "rates",
-                              key,
-                              parseFloat(e.target.value) || 0
-                            )
-                          }
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    {Object.entries(taxParams.rates).map(([key, value]) => (
-                      <div key={key} className="border rounded-md p-3">
-                        <div className="text-xs text-muted-foreground">
-                          {RATE_LABELS[key] ?? key}
-                        </div>
-                        <div className="font-medium">{value}%</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Ставки сверх лимита */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <TrendingDown className="h-4 w-4" />
-              Ставки сверх лимита
-            </h3>
-
-            {taxParams && (
-              <div className="space-y-3">
-                {editing ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    {Object.entries(taxParams.ratesOverLimit).map(
-                      ([key, value]) => (
-                        <div key={key} className="space-y-2">
-                          <Label className="text-xs">
-                            {RATE_LABELS[key] ?? key} (%)
-                          </Label>
-                          <Input
-                            type="number"
-                            step="0.1"
-                            min="0"
-                            max="100"
-                            value={value}
-                            onChange={(e) =>
-                              handleRateChange(
-                                "ratesOverLimit",
-                                key,
-                                parseFloat(e.target.value) || 0
-                              )
-                            }
-                          />
-                        </div>
-                      )
-                    )}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    {Object.entries(taxParams.ratesOverLimit).map(
-                      ([key, value]) => (
-                        <div key={key} className="border rounded-md p-3">
-                          <div className="text-xs text-muted-foreground">
-                            {RATE_LABELS[key] ?? key}
-                          </div>
-                          <div className="font-medium">{value}%</div>
-                        </div>
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* НДФЛ */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <Calculator className="h-4 w-4" />
-              НДФЛ
-            </h3>
-
-            {taxParams && (
-              <div className="space-y-3">
-                {editing ? (
-                  <div className="grid grid-cols-3 gap-3">
-                    {Object.entries(taxParams.ndfl).map(([key, value]) => (
-                      <div key={key} className="space-y-2">
-                        <Label className="text-xs">
-                          {NDFL_LABELS[key] ?? key}
-                        </Label>
-                        <Input
-                          type="number"
-                          step={key === "threshold" ? "1000" : "0.1"}
-                          min="0"
-                          value={value}
-                          onChange={(e) =>
-                            handleNdflChange(
-                              key,
-                              parseFloat(e.target.value) || 0
-                            )
-                          }
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-3 text-sm">
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Базовая ставка
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.ndfl.baseRate}%
-                      </div>
-                    </div>
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Порог
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.ndfl.threshold.toLocaleString("ru-RU")} ₽
-                      </div>
-                    </div>
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Сверх порога
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.ndfl.overRate}%
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Кнопки редактирования налогов */}
-          {editing ? (
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                onClick={handleSave}
-                disabled={updateTax.isPending}
-              >
-                <Save className="mr-1 h-3.5 w-3.5" /> Сохранить налоги
-              </Button>
-              <Button size="sm" variant="ghost" onClick={handleCancel}>
-                <X className="mr-1 h-3.5 w-3.5" /> Отмена
-              </Button>
+        <div className="space-y-4">
+          {/* Preview block — превью выбранной темы */}
+          <div
+            className="rounded-lg border p-4 transition-colors"
+            style={{
+              background: activeTheme.colors.background,
+              borderColor: activeTheme.colors.border,
+              color: activeTheme.colors.foreground,
+            }}
+          >
+            <div
+              className="mb-2 text-xs uppercase tracking-wide"
+              style={{ color: activeTheme.colors.mutedForeground }}
+            >
+              Превью темы «{activeTheme.name}»
             </div>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setEditing(true)}
-            >
-              Редактировать налоги и лимиты
-            </Button>
-          )}
-
-          <Separator />
-
-          {/* Цветовая тема */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <Palette className="h-4 w-4" />
-              Цветовая тема
-            </h3>
-
-            <Select value={theme} onValueChange={handleThemeChange}>
-              <SelectTrigger>
-                <SelectValue placeholder="Выберите тему" />
-              </SelectTrigger>
-              <SelectContent>
-                {PRESET_THEMES.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div
+                className="rounded-md border p-3"
+                style={{
+                  background: activeTheme.colors.card,
+                  borderColor: activeTheme.colors.border,
+                  color: activeTheme.colors.cardForeground,
+                }}
+              >
+                <div className="text-[10px] uppercase opacity-70">Карточка</div>
+                <div className="mt-0.5 text-sm font-semibold">
+                  АО «Интеркросс»
+                </div>
+                <div className="text-xs opacity-70">212 сотрудников</div>
+                <div
+                  className="mt-1.5 inline-block rounded px-1.5 py-0.5 text-xs font-semibold"
+                  style={{
+                    background: activeTheme.colors.primary,
+                    color: activeTheme.colors.primaryForeground,
+                  }}
+                >
+                  21.2 млн ₽
+                </div>
+              </div>
+              <div
+                className="rounded-md border p-3"
+                style={{
+                  background: activeTheme.colors.muted,
+                  borderColor: activeTheme.colors.border,
+                  color: activeTheme.colors.mutedForeground,
+                }}
+              >
+                <div className="text-[10px] uppercase opacity-70">Muted фон</div>
+                <div className="mt-0.5 text-sm">
+                  Текст на приглушённом фоне
+                </div>
+              </div>
+              <div
+                className="rounded-md border p-3"
+                style={{
+                  background: activeTheme.colors.accent,
+                  borderColor: activeTheme.colors.border,
+                  color: activeTheme.colors.accentForeground,
+                }}
+              >
+                <div className="text-[10px] uppercase opacity-70">Accent</div>
+                <div className="mt-0.5 text-sm">Выделение</div>
+              </div>
+            </div>
           </div>
 
-          <Separator />
+          {/* Themes grid */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {PRESET_THEMES.map((theme) => {
+              const isSelected = currentThemeId === theme.id;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  onClick={() => handleSelect(theme.id)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg border p-3 text-left transition-all hover:shadow-md",
+                    isSelected
+                      ? "border-primary ring-2 ring-primary/30"
+                      : "border-border hover:border-primary/40",
+                  )}
+                  style={{
+                    background: theme.colors.card,
+                    color: theme.colors.cardForeground,
+                    borderColor: isSelected
+                      ? theme.colors.primary
+                      : theme.colors.border,
+                  }}
+                >
+                  {/* Swatch */}
+                  <div className="flex shrink-0 flex-col gap-1">
+                    <div
+                      className="h-7 w-7 rounded-md border"
+                      style={{
+                        background: theme.swatch.bg,
+                        borderColor: theme.colors.border,
+                      }}
+                      title="Фон"
+                    />
+                    <div className="flex gap-1">
+                      <div
+                        className="h-3 w-3 rounded"
+                        style={{ background: theme.swatch.card }}
+                        title="Карточка"
+                      />
+                      <div
+                        className="h-3 w-3 rounded"
+                        style={{ background: theme.swatch.accent }}
+                        title="Акцент"
+                      />
+                    </div>
+                  </div>
 
-          {/* Режим просмотра */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              {viewMode === "view" ? (
-                <Eye className="h-4 w-4" />
-              ) : (
-                <EyeOff className="h-4 w-4" />
-              )}
-              Режим просмотра
-            </h3>
-
-            <Button
-              variant="outline"
-              onClick={handleViewModeToggle}
-              className="w-full"
-            >
-              {viewMode === "view" ? (
-                <>
-                  <EyeOff className="mr-2 h-4 w-4" />
-                  Переключить в режим редактирования
-                </>
-              ) : (
-                <>
-                  <Eye className="mr-2 h-4 w-4" />
-                  Переключить в режим просмотра (только чтение)
-                </>
-              )}
-            </Button>
+                  {/* Name + description */}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-medium">
+                        {theme.name}
+                      </span>
+                      {isSelected && (
+                        <Check
+                          className="h-3.5 w-3.5 shrink-0"
+                          style={{ color: theme.colors.primary }}
+                        />
+                      )}
+                    </div>
+                    <div
+                      className="truncate text-xs"
+                      style={{ color: theme.colors.mutedForeground }}
+                    >
+                      {theme.description}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
+
+          {/* Hint */}
+          <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+            <strong className="text-foreground">Подсказка:</strong> Чтобы
+            изменить цвет отдельной карточки, откройте её (клик по узлу) и
+            нажмите кнопку «Цвет» в карточке подразделения или сотрудника.
+            Цвета отдельных карточек сохраняются в варианте штатного расписания
+            вместе с цветовой схемой.
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Закрыть
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

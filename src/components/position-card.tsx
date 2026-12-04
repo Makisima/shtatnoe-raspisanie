@@ -1,370 +1,604 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
-import { useUIStore } from "@/lib/ui-store";
-import { useOrgTree, useUpdateNode, useCreateNode, useDeleteNode } from "@/lib/api-hooks";
-import { getChildren, getPath } from "@/lib/tree-utils";
-import { calcEmployeeFot, formatRub } from "@/lib/taxes";
-import type { OrgNode, EmployeeStatus } from "@/lib/types";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { useMemo, useState } from "react";
+import { useOrgStore } from "@/lib/store";
+import {
+  getChildren,
+  getPath,
+} from "@/lib/tree-utils";
+import { formatRub } from "@/lib/taxes";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Plus,
+  Trash2,
+  UserCog,
+  Briefcase,
+  UserX,
+  Pencil,
   Save,
   X,
-  Pencil,
-  Briefcase,
-  UserPlus,
-  Trash2,
-  Users,
-  ChevronRight,
 } from "lucide-react";
-import { EmployeeCard } from "./employee-card";
+import { ColorPicker } from "./color-picker";
+import { cn } from "@/lib/utils";
+import type { OrgNode } from "@/lib/types";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PositionInstruction } from "./position-instruction";
 
 interface Props {
   node: OrgNode;
 }
 
-const STATUS_LABELS: Record<EmployeeStatus, string> = {
-  active: "Работает",
-  maternity: "Декрет",
-  childcare: "ОУР",
-  internal_part: "Вн. совм.",
-  external_part: "Совм.",
-  vacancy: "Вакансия",
-};
+import type { OrgNode } from "@/lib/types";
 
 export function PositionCard({ node }: Props) {
-  const treeQuery = useOrgTree();
-  const updateNode = useUpdateNode();
-  const createNode = useCreateNode();
-  const deleteNode = useDeleteNode();
-  const viewMode = useUIStore((s) => s.viewMode);
+  const nodes = useOrgStore((s) => s.nodes);
+  const selectNode = useOrgStore((s) => s.selectNode);
+  const updatePosition = useOrgStore((s) => s.updatePosition);
+  const removeNode = useOrgStore((s) => s.removeNode);
+  const addEmployee = useOrgStore((s) => s.addEmployee);
+  const removeEmployeeToVacancy = useOrgStore((s) => s.removeEmployeeToVacancy);
+  const fillVacancy = useOrgStore((s) => s.fillVacancy);
+  const setNodeColor = useOrgStore((s) => s.setNodeColor);
+  const viewMode = useOrgStore((s) => s.viewMode);
   const isViewMode = viewMode === "view";
 
   const [editing, setEditing] = useState(false);
-  const [salary, setSalary] = useState(String(node.salary ?? 0));
-  const [allowances, setAllowances] = useState(String(node.allowances ?? 0));
-  const [plannedRate, setPlannedRate] = useState(String(node.plannedRate ?? 1));
+  const [showAddEmp, setShowAddEmp] = useState(false);
+  const [showFillVacancy, setShowFillVacancy] = useState<string | null>(null);
+  const [newEmp, setNewEmp] = useState({ name: "", rate: 1 });
+  const [fillEmp, setFillEmp] = useState({ name: "", rate: 1 });
 
-  useEffect(() => {
-    setSalary(String(node.salary ?? 0));
-    setAllowances(String(node.allowances ?? 0));
-    setPlannedRate(String(node.plannedRate ?? 1));
-    setEditing(false);
-  }, [node.id, node.salary, node.allowances, node.plannedRate]);
+  // Форма редактирования должности
+  const [draft, setDraft] = useState({
+    name: node.name,
+    plannedRate: node.plannedRate ?? 1,
+    salary: node.salary ?? 0,
+    allowances: node.allowances ?? 0,
+  });
 
-  const employees = useMemo(() => {
-    if (!treeQuery.data) return [];
-    return getChildren(treeQuery.data.nodes, node.id).filter(
-      (n) => n.type === "employee"
-    );
-  }, [treeQuery.data, node.id]);
+  const path = useMemo(() => getPath(nodes, node.id), [nodes, node.id]);
 
-  const path = useMemo(() => {
-    if (!treeQuery.data) return [];
-    return getPath(treeQuery.data.nodes, node.id);
-  }, [treeQuery.data, node.id]);
-
-  const plannedFot = useMemo(
-    () => calcEmployeeFot(node.salary ?? 0, node.allowances ?? 0, node.plannedRate ?? 1),
-    [node.salary, node.allowances, node.plannedRate]
+  const employees = useMemo(
+    () =>
+      getChildren(nodes, node.id).filter((n) => n.type === "employee"),
+    [nodes, node.id],
   );
 
-  const actualFot = useMemo(() => {
-    let monthly = 0;
-    let yearly = 0;
-    for (const emp of employees) {
-      const empFot = calcEmployeeFot(
-        node.salary ?? 0,
-        node.allowances ?? 0,
-        emp.rate ?? 1
-      );
-      monthly += empFot.monthly;
-      yearly += empFot.yearly;
-    }
-    return { monthly, yearly };
-  }, [employees, node.salary, node.allowances]);
+  const realEmployees = employees.filter((e) => !e.isVacancy);
+  const vacancies = employees.filter((e) => e.isVacancy);
 
-  const handleSave = () => {
-    const newSalary = parseFloat(salary);
-    const newAllowances = parseFloat(allowances);
-    const newPlannedRate = parseFloat(plannedRate);
+  const plannedRate = node.plannedRate ?? 0;
+  const occupiedRate = realEmployees.reduce((s, e) => s + (e.rate ?? 0), 0);
+  const vacantRate = vacancies.reduce((s, v) => s + (v.rate ?? 0), 0);
+  const fotPerFullRate =
+    (node.salary ?? 0) + (node.allowances ?? 0);
+  const plannedMonthlyFot = fotPerFullRate * plannedRate;
+  const occupiedMonthlyFot = fotPerFullRate * occupiedRate;
 
-    if (isNaN(newSalary) || newSalary < 0) {
-      alert("Оклад должен быть >= 0");
-      return;
-    }
-    if (isNaN(newAllowances) || newAllowances < 0) {
-      alert("Надбавки должны быть >= 0");
-      return;
-    }
-    if (isNaN(newPlannedRate) || newPlannedRate <= 0) {
-      alert("Плановая ставка должна быть > 0");
-      return;
-    }
-
-    updateNode.mutate(
-      {
-        id: node.id,
-        salary: newSalary,
-        allowances: newAllowances,
-        plannedRate: newPlannedRate,
-      },
-      {
-        onSuccess: () => setEditing(false),
-      }
-    );
+  const handleSavePosition = () => {
+    updatePosition(node.id, {
+      name: draft.name.trim() || node.name,
+      plannedRate: Number(draft.plannedRate) || 0,
+      salary: Number(draft.salary) || 0,
+      allowances: Number(draft.allowances) || 0,
+    });
+    setEditing(false);
   };
 
   const handleAddEmployee = () => {
-    const name = prompt("ФИО сотрудника:");
-    if (!name?.trim()) return;
-
-    createNode.mutate({
-      type: "employee",
-      name: name.trim(),
-      parentId: node.id,
-      rate: 1,
-      status: "active",
-      isVacancy: false,
+    if (!newEmp.name.trim()) return;
+    addEmployee(node.id, {
+      name: newEmp.name,
+      rate: Number(newEmp.rate) || 1,
     });
+    setNewEmp({ name: "", rate: 1 });
+    setShowAddEmp(false);
   };
 
-  const handleAddVacancy = () => {
-    createNode.mutate({
-      type: "employee",
-      name: "Вакансия",
-      parentId: node.id,
-      rate: 1,
-      status: "vacancy",
-      isVacancy: true,
+  const handleFillVacancy = (vacancyId: string) => {
+    if (!fillEmp.name.trim()) return;
+    fillVacancy(vacancyId, {
+      name: fillEmp.name,
+      rate: Number(fillEmp.rate) || undefined,
     });
+    setFillEmp({ name: "", rate: 1 });
+    setShowFillVacancy(null);
   };
 
-  const handleDeletePosition = () => {
-    if (employees.length > 0) {
-      alert(
-        `Нельзя удалить должность: под ней ${employees.length} сотрудник(ов). Сначала удалите или переведите их.`
-      );
-      return;
-    }
-    if (!confirm(`Удалить должность «${node.name}»?`)) return;
-    deleteNode.mutate(node.id);
-  };
+  const pathString = path
+    .slice(0, -1)
+    .map((p) => p.name)
+    .join(" › ");
 
-  const activeEmployees = employees.filter((e) => !e.isVacancy);
-  const vacancies = employees.filter((e) => e.isVacancy);
+  const [posTab, setPosTab] = useState<"main" | "instruction">("main");
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-          {path.map((p, i) => (
-            <span key={p.id} className="flex items-center gap-1">
-              {i > 0 && <ChevronRight className="h-3 w-3" />}
-              <span>{p.name}</span>
-            </span>
-          ))}
-        </div>
+    <div className="space-y-4">
+      {/* Tabs */}
+      <Tabs value={posTab} onValueChange={(v) => setPosTab(v as "main" | "instruction")}>
+        <TabsList className="h-9">
+          <TabsTrigger value="main" className="text-xs">
+            Должность
+          </TabsTrigger>
+          <TabsTrigger value="instruction" className="text-xs">
+            Должностная инструкция
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
-        <div className="flex items-start justify-between">
-          <div>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Briefcase className="h-5 w-5 text-primary" />
-              {node.name}
-            </CardTitle>
-            <CardDescription>
-              Должность · Плановая ставка: {node.plannedRate ?? 1}
-            </CardDescription>
-          </div>
-
-          {!isViewMode && !editing && (
-            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-              <Pencil className="mr-1 h-3.5 w-3.5" /> Редактировать
-            </Button>
-          )}
-        </div>
-      </CardHeader>
-
-      <CardContent className="space-y-4">
-        {editing ? (
-          <div className="grid grid-cols-3 gap-3">
-            <div className="space-y-2">
-              <Label className="text-xs">Оклад (₽/мес)</Label>
-              <Input
-                type="number"
-                min="0"
-                step="1000"
-                value={salary}
-                onChange={(e) => setSalary(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="text-xs">Надбавки (₽/мес)</Label>
-              <Input
-                type="number"
-                min="0"
-                step="1000"
-                value={allowances}
-                onChange={(e) => setAllowances(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="text-xs">Плановая ставка</Label>
-              <Input
-                type="number"
-                min="0.1"
-                step="0.1"
-                value={plannedRate}
-                onChange={(e) => setPlannedRate(e.target.value)}
-              />
-            </div>
-
-            <div className="col-span-3 flex gap-2">
-              <Button size="sm" onClick={handleSave} disabled={updateNode.isPending}>
-                <Save className="mr-1 h-3.5 w-3.5" /> Сохранить
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setSalary(String(node.salary ?? 0));
-                  setAllowances(String(node.allowances ?? 0));
-                  setPlannedRate(String(node.plannedRate ?? 1));
-                  setEditing(false);
-                }}
-              >
-                <X className="mr-1 h-3.5 w-3.5" /> Отмена
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-3 text-sm">
-            <div>
-              <div className="text-xs text-muted-foreground">Оклад</div>
-              <div className="font-medium">{formatRub(node.salary ?? 0)}</div>
-            </div>
-            <div>
-              <div className="text-xs text-muted-foreground">Надбавки</div>
-              <div className="font-medium">{formatRub(node.allowances ?? 0)}</div>
-            </div>
-            <div>
-              <div className="text-xs text-muted-foreground">Плановая ставка</div>
-              <div className="font-medium">{node.plannedRate ?? 1}</div>
-            </div>
-          </div>
-        )}
-
-        <Separator />
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="border rounded-md p-3 bg-muted/20">
-            <div className="text-xs font-medium text-muted-foreground mb-2">
-              ПЛАНОВЫЙ ФОТ (по ставке {node.plannedRate ?? 1})
-            </div>
-            <div className="space-y-1 text-sm">
-              <div className="flex justify-between">
-                <span>В месяц:</span>
-                <span className="font-medium">{formatRub(plannedFot.monthly)}</span>
+      {posTab === "instruction" ? (
+        <PositionInstruction node={node} />
+      ) : (
+        <>
+      {/* Header */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="mb-1 flex items-center gap-2">
+                <Briefcase className="h-5 w-5 text-primary" />
+                {editing ? (
+                  <Input
+                    value={draft.name}
+                    onChange={(e) =>
+                      setDraft({ ...draft, name: e.target.value })
+                    }
+                    className="text-xl font-semibold h-9"
+                  />
+                ) : (
+                  <CardTitle className="text-xl truncate">{node.name}</CardTitle>
+                )}
               </div>
-              <div className="flex justify-between">
-                <span>В год:</span>
-                <span className="font-medium">{formatRub(plannedFot.yearly)}</span>
-              </div>
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>НДФЛ/мес:</span>
-                <span>{formatRub(plannedFot.ndflMonthly)}</span>
-              </div>
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Взносы/мес:</span>
-                <span>{formatRub(plannedFot.contributionsMonthly)}</span>
-              </div>
+              <CardDescription>
+                Должность в штатном расписании
+                {pathString && ` · ${pathString}`}
+              </CardDescription>
             </div>
-          </div>
-
-          <div className="border rounded-md p-3 bg-muted/20">
-            <div className="text-xs font-medium text-muted-foreground mb-2">
-              ФАКТИЧЕСКИЙ ФОТ ({activeEmployees.length} сотр. + {vacancies.length} вак.)
-            </div>
-            <div className="space-y-1 text-sm">
-              <div className="flex justify-between">
-                <span>В месяц:</span>
-                <span className="font-medium">{formatRub(actualFot.monthly)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>В год:</span>
-                <span className="font-medium">{formatRub(actualFot.yearly)}</span>
-              </div>
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Отклонение:</span>
-                <span
-                  className={
-                    actualFot.monthly > plannedFot.monthly
-                      ? "text-red-600"
-                      : actualFot.monthly < plannedFot.monthly
-                      ? "text-green-600"
-                      : ""
-                  }
+            <div className="flex shrink-0 gap-2">
+              {!isViewMode && (
+                <ColorPicker
+                  color={node.color}
+                  onChange={(c) => setNodeColor(node.id, c)}
+                />
+              )}
+              {!isViewMode && (
+                <Button
+                  size="sm"
+                  variant={editing ? "secondary" : "default"}
+                  onClick={() => {
+                    if (editing) {
+                      handleSavePosition();
+                    } else {
+                      setDraft({
+                        name: node.name,
+                        plannedRate: node.plannedRate ?? 1,
+                        salary: node.salary ?? 0,
+                        allowances: node.allowances ?? 0,
+                      });
+                      setEditing(true);
+                    }
+                  }}
                 >
-                  {formatRub(actualFot.monthly - plannedFot.monthly)}
-                </span>
-              </div>
+                  {editing ? (
+                    <>
+                      <Save className="mr-1 h-3.5 w-3.5" /> Сохранить
+                    </>
+                  ) : (
+                    <>
+                      <Pencil className="mr-1 h-3.5 w-3.5" /> Редактировать
+                    </>
+                  )}
+                </Button>
+              )}
             </div>
           </div>
-        </div>
-
-        <Separator />
-
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h4 className="text-sm font-semibold flex items-center gap-2">
-              <Users className="h-4 w-4" />
-              Сотрудники ({employees.length})
-            </h4>
-            {!isViewMode && (
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={handleAddEmployee}>
-                  <UserPlus className="mr-1 h-3.5 w-3.5" /> Сотрудник
+        </CardHeader>
+        <CardContent className="pt-0">
+          {/* Поля должности */}
+          {editing ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <Label className="text-xs">Количество штатных единиц</Label>
+                <Input
+                  type="number"
+                  step="0.05"
+                  value={draft.plannedRate}
+                  onChange={(e) =>
+                    setDraft({ ...draft, plannedRate: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Оклад (полная ставка, ₽/мес)</Label>
+                <Input
+                  type="number"
+                  value={draft.salary}
+                  onChange={(e) =>
+                    setDraft({ ...draft, salary: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Надбавки (₽/мес)</Label>
+                <Input
+                  type="number"
+                  value={draft.allowances}
+                  onChange={(e) =>
+                    setDraft({ ...draft, allowances: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div className="flex items-end gap-2">
+                <Button size="sm" onClick={handleSavePosition}>
+                  <Save className="mr-1 h-3.5 w-3.5" /> Сохранить
                 </Button>
-                <Button size="sm" variant="outline" onClick={handleAddVacancy}>
-                  <UserPlus className="mr-1 h-3.5 w-3.5" /> Вакансия
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setEditing(false)}
+                >
+                  <X className="mr-1 h-3.5 w-3.5" /> Отмена
                 </Button>
               </div>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Stat
+                label="Штатных единиц"
+                value={plannedRate.toFixed(2)}
+                hint={`Занято: ${occupiedRate.toFixed(2)} · Вакансий: ${vacantRate.toFixed(2)}`}
+              />
+              <Stat
+                label="Оклад (полная ставка)"
+                value={formatRub(node.salary ?? 0)}
+                hint="₽/мес"
+                tone="primary"
+              />
+              <Stat
+                label="Надбавки"
+                value={formatRub(node.allowances ?? 0)}
+                hint="₽/мес"
+              />
+              <Stat
+                label="ФОТ плановый / мес"
+                value={formatRub(plannedMonthlyFot)}
+                hint={`Фактически: ${formatRub(occupiedMonthlyFot)}`}
+                tone="emerald"
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Сотрудники на этой должности */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">
+                Сотрудники на этой должности
+              </CardTitle>
+              <CardDescription>
+                {realEmployees.length} сотрудников · {vacancies.length} вакансий
+              </CardDescription>
+            </div>
+            {!isViewMode && (
+              <Button size="sm" onClick={() => setShowAddEmp(true)}>
+                <Plus className="mr-1 h-3.5 w-3.5" /> Сотрудника
+              </Button>
             )}
           </div>
-
-          {employees.length === 0 ? (
-            <p className="text-sm text-muted-foreground italic text-center py-4">
-              Нет сотрудников. Добавьте первого.
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {employees.map((emp) => (
-                <EmployeeCard key={emp.id} node={emp} />
-              ))}
+        </CardHeader>
+        <CardContent>
+          {showAddEmp && (
+            <div className="mb-3 rounded-md border border-primary/40 bg-primary/5 p-3">
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <Label className="text-xs">ФИО сотрудника</Label>
+                  <Input
+                    autoFocus
+                    value={newEmp.name}
+                    onChange={(e) =>
+                      setNewEmp({ ...newEmp, name: e.target.value })
+                    }
+                    placeholder="Иванов Иван Иванович"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Ставка</Label>
+                  <Input
+                    type="number"
+                    step="0.05"
+                    value={newEmp.rate}
+                    onChange={(e) =>
+                      setNewEmp({ ...newEmp, rate: Number(e.target.value) })
+                    }
+                  />
+                </div>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" onClick={handleAddEmployee}>
+                  Добавить
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setShowAddEmp(false)}
+                >
+                  Отмена
+                </Button>
+              </div>
             </div>
           )}
-        </div>
 
-        <Separator />
+          {employees.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              На этой должности нет сотрудников.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>ФИО / Вакансия</TableHead>
+                    <TableHead>Статус</TableHead>
+                    <TableHead className="text-right">Ставка</TableHead>
+                    <TableHead className="text-right">ФОТ/мес</TableHead>
+                    {!isViewMode && <TableHead></TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {employees.map((emp) => {
+                    const fot =
+                      ((node.salary ?? 0) + (node.allowances ?? 0)) *
+                      (emp.rate ?? 0);
+                    return (
+                      <TableRow
+                        key={emp.id}
+                        className={cn(
+                          "cursor-pointer hover:bg-muted/40",
+                          emp.isVacancy && "bg-amber-50/50 dark:bg-amber-950/10",
+                        )}
+                        onClick={() => selectNode(emp.id)}
+                      >
+                        <TableCell className="font-medium">
+                          <div className="flex items-center gap-2">
+                            {emp.isVacancy ? (
+                              <UserX className="h-4 w-4 text-amber-600" />
+                            ) : (
+                              <UserCog className="h-4 w-4 text-muted-foreground" />
+                            )}
+                            <span className="truncate">{emp.name}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {emp.isVacancy ? (
+                            <Badge
+                              variant="outline"
+                              className="border-amber-500 text-amber-700"
+                            >
+                              Вакансия
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline">
+                              {emp.status === "active"
+                                ? "Работает"
+                                : emp.status === "maternity"
+                                  ? "Декрет"
+                                  : emp.status === "parental_leave"
+                                    ? "ОУР"
+                                    : emp.status === "internal_plurality"
+                                      ? "Вн. совм."
+                                      : emp.status === "external_plurality"
+                                        ? "Совм."
+                                        : "Работает"}
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {(emp.rate ?? 0).toFixed(2)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {emp.isVacancy ? (
+                            <span className="text-muted-foreground">—</span>
+                          ) : (
+                            formatRub(fot)
+                          )}
+                        </TableCell>
+                        {!isViewMode && (
+                          <TableCell>
+                            <div className="flex gap-1">
+                              {emp.isVacancy ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setShowFillVacancy(emp.id);
+                                    setFillEmp({
+                                      name: "",
+                                      rate: emp.rate ?? 1,
+                                    });
+                                  }}
+                                >
+                                  <UserCog className="mr-1 h-3 w-3" /> Заполнить
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-xs text-amber-700"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (
+                                      confirm(
+                                        `Освободить ставку сотрудника «${emp.name}»? На его месте появится вакансия.`,
+                                      )
+                                    ) {
+                                      removeEmployeeToVacancy(emp.id);
+                                    }
+                                  }}
+                                  title="Уволить → вакансия"
+                                >
+                                  <UserX className="mr-1 h-3 w-3" /> В вакансию
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-destructive"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (
+                                    confirm(
+                                      `Полностью удалить «${emp.name}»?`,
+                                    )
+                                  ) {
+                                    removeNode(emp.id);
+                                  }
+                                }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
 
-        {!isViewMode && (
-          <div className="flex justify-end">
+          {/* Форма заполнения вакансии */}
+          {showFillVacancy && (
+            <div className="mt-3 rounded-md border border-primary/40 bg-primary/5 p-3">
+              <div className="mb-2 text-sm font-medium">
+                Заполнить вакансию сотрудником
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <Label className="text-xs">ФИО сотрудника</Label>
+                  <Input
+                    autoFocus
+                    value={fillEmp.name}
+                    onChange={(e) =>
+                      setFillEmp({ ...fillEmp, name: e.target.value })
+                    }
+                    placeholder="Иванов Иван Иванович"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Ставка</Label>
+                  <Input
+                    type="number"
+                    step="0.05"
+                    value={fillEmp.rate}
+                    onChange={(e) =>
+                      setFillEmp({ ...fillEmp, rate: Number(e.target.value) })
+                    }
+                  />
+                </div>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => handleFillVacancy(showFillVacancy)}
+                >
+                  Заполнить
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setShowFillVacancy(null)}
+                >
+                  Отмена
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Удаление должности */}
+      {!isViewMode && (
+        <Card className="border-destructive/30">
+          <CardContent className="flex items-center justify-between pt-4">
+            <p className="text-sm text-muted-foreground">
+              Удалить должность со всеми сотрудниками и вакансиями.
+            </p>
             <Button
-              size="sm"
               variant="destructive"
-              onClick={handleDeletePosition}
-              disabled={employees.length > 0}
+              size="sm"
+              onClick={() => {
+                if (
+                  confirm(
+                    `Удалить должность «${node.name}» со всеми сотрудниками?`,
+                  )
+                ) {
+                  removeNode(node.id);
+                }
+              }}
             >
               <Trash2 className="mr-1 h-3.5 w-3.5" /> Удалить должность
             </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          </CardContent>
+        </Card>
+      )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  hint,
+  tone = "default",
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "default" | "primary" | "emerald";
+}) {
+  const toneClass =
+    tone === "primary"
+      ? "border-primary/30 bg-primary/5"
+      : tone === "emerald"
+        ? "border-emerald-500/30 bg-emerald-500/5"
+        : "border-border bg-card";
+  return (
+    <div className={cn("min-w-0 overflow-hidden rounded-md border p-3", toneClass)}>
+      <div className="truncate text-xs text-muted-foreground">{label}</div>
+      <div className="mt-0.5 truncate text-base font-bold tabular-nums sm:text-lg">
+        {value}
+      </div>
+      {hint && (
+        <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
+          {hint}
+        </div>
+      )}
+    </div>
   );
 }

@@ -1,8 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useUIStore } from "@/lib/ui-store";
-import { useTaxSettings, useUpdateTaxSettings } from "@/lib/api-hooks";
+import { useOrgStore } from "@/lib/store";
 import {
   Dialog,
   DialogContent,
@@ -13,418 +11,371 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import {
-  Save,
-  X,
-  Percent,
-  TrendingUp,
-  TrendingDown,
-  Calculator,
-  Calendar,
-} from "lucide-react";
-import type { TaxParams } from "@/lib/types";
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { RotateCcw, Calculator } from "lucide-react";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-const RATE_LABELS: Record<string, string> = {
-  pension: "ПФР",
-  medical: "ФФОМС",
-  social: "ФСС",
-  injury: "Травматизм",
-};
+/** Парсит число из input. Если пусто/невалидно — возвращает 0 */
+function parseNumber(value: string): number {
+  const cleaned = value.replace(/[^\d.,-]/g, "").replace(",", ".");
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
 
-const NDFL_LABELS: Record<string, string> = {
-  baseRate: "Базовая ставка (%)",
-  threshold: "Порог (₽)",
-  overRate: "Ставка сверх порога (%)",
-};
+/** Преобразует долю в проценты для отображения (0.13 -> 13) */
+function toPercent(rate: number): string {
+  return (rate * 100).toString();
+}
+
+/** Преобразует проценты в долю (13 -> 0.13) */
+function fromPercent(value: string): number {
+  return parseNumber(value) / 100;
+}
+
+/** Форматирует рубли для отображения в полях (без символа ₽) */
+function formatInput(value: number): string {
+  return value.toLocaleString("ru-RU");
+}
 
 export function TaxSettingsDialog({ open, onOpenChange }: Props) {
-  const taxQuery = useTaxSettings();
-  const updateTax = useUpdateTaxSettings();
-  const viewMode = useUIStore((s) => s.viewMode);
-  const isViewMode = viewMode === "view";
+  const taxParams = useOrgStore((s) => s.taxParams);
+  const setTaxParams = useOrgStore((s) => s.setTaxParams);
+  const resetTaxParams = useOrgStore((s) => s.resetTaxParams);
 
-  const [editing, setEditing] = useState(false);
-  const [taxParams, setTaxParams] = useState<TaxParams | null>(null);
-
-  useEffect(() => {
-    if (taxQuery.data) {
-      setTaxParams(taxQuery.data);
-      setEditing(false);
+  const handleReset = () => {
+    if (
+      confirm(
+        "Сбросить все налоговые параметры к значениям по умолчанию (2025 год)?",
+      )
+    ) {
+      resetTaxParams();
     }
-  }, [taxQuery.data]);
-
-  const handleSave = () => {
-    if (!taxParams) return;
-    updateTax.mutate(taxParams, {
-      onSuccess: () => setEditing(false),
-    });
   };
 
-  const handleCancel = () => {
-    if (taxQuery.data) {
-      setTaxParams(taxQuery.data);
-    }
-    setEditing(false);
-  };
-
-  const handleRateChange = (
-    group: "rates" | "ratesOverLimit",
+  // Хелпер для обновления ставки в группе rates / ratesOverLimit / ndfl
+  const updateRate = (
+    group: "rates" | "ratesOverLimit" | "ndfl",
     key: string,
-    value: number
+    value: number,
   ) => {
-    if (!taxParams) return;
-    setTaxParams({
-      ...taxParams,
-      [group]: {
-        ...(taxParams[group] as Record<string, number>),
-        [key]: value,
-      },
-    });
+    useOrgStore.getState().setTaxRate(group, key, value);
   };
-
-  const handleNdflChange = (key: string, value: number) => {
-    if (!taxParams) return;
-    setTaxParams({
-      ...taxParams,
-      ndfl: {
-        ...taxParams.ndfl,
-        [key]: value,
-      },
-    });
-  };
-
-  const handleLimitChange = (
-    field: "pensionLimit" | "socialLimit",
-    value: number
-  ) => {
-    if (!taxParams) return;
-    setTaxParams({ ...taxParams, [field]: value });
-  };
-
-  if (taxQuery.isLoading) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Налоговые настройки</DialogTitle>
-          </DialogHeader>
-          <div className="py-8 text-center text-muted-foreground">
-            Загрузка настроек…
-          </div>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  if (taxQuery.isError) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Налоговые настройки</DialogTitle>
-          </DialogHeader>
-          <div className="py-8 text-center text-destructive">
-            Ошибка загрузки: {taxQuery.error.message}
-          </div>
-        </DialogContent>
-      </Dialog>
-    );
-  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Percent className="h-5 w-5 text-primary" />
-            Налоговые настройки
+            <Calculator className="h-5 w-5 text-primary" />
+            Налоги и выплаты
           </DialogTitle>
           <DialogDescription>
-            Ставки страховых взносов, НДФЛ и предельные базы для расчёта ФОТ.
+            Редактируйте ставки и предельные базы для расчёта ФОТ, НДФЛ и
+            страховых взносов. Изменения применяются мгновенно ко всем
+            расчётам. Налоговые параметры сохраняются вместе с вариантом
+            штатного расписания — можно хранить разные сценарии (например,
+            «2024» и «2025»).
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 max-h-[70vh] overflow-y-auto pr-2">
-          {/* Год и Лимиты */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <Calendar className="h-4 w-4" />
-              Год и предельные базы
-            </h3>
+        <Tabs defaultValue="ndfl" className="w-full">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="ndfl">НДФЛ</TabsTrigger>
+            <TabsTrigger value="insurance">Страховые взносы</TabsTrigger>
+          </TabsList>
 
-            {taxParams && (
-              <div className="space-y-3">
-                {editing ? (
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="space-y-2">
-                      <Label className="text-xs">Расчётный год</Label>
-                      <Input type="number" value={taxParams.year} disabled />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-xs">Лимит ПФР (₽)</Label>
-                      <Input
-                        type="number"
-                        step="1000"
-                        value={taxParams.pensionLimit}
-                        onChange={(e) =>
-                          handleLimitChange(
-                            "pensionLimit",
-                            parseFloat(e.target.value) || 0
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-xs">Лимит ФСС (₽)</Label>
-                      <Input
-                        type="number"
-                        step="1000"
-                        value={taxParams.socialLimit}
-                        onChange={(e) =>
-                          handleLimitChange(
-                            "socialLimit",
-                            parseFloat(e.target.value) || 0
-                          )
-                        }
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-3 text-sm">
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">Год</div>
-                      <div className="font-medium">{taxParams.year}</div>
-                    </div>
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Лимит ПФР
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.pensionLimit.toLocaleString("ru-RU")} ₽
-                      </div>
-                    </div>
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Лимит ФСС
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.socialLimit.toLocaleString("ru-RU")} ₽
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Базовые ставки */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <TrendingUp className="h-4 w-4" />
-              Ставки в пределах лимита
-            </h3>
-
-            {taxParams && (
-              <div className="space-y-3">
-                {editing ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    {Object.entries(taxParams.rates).map(([key, value]) => (
-                      <div key={key} className="space-y-2">
-                        <Label className="text-xs">
-                          {RATE_LABELS[key] ?? key} (%)
-                        </Label>
-                        <Input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          max="100"
-                          value={value}
-                          onChange={(e) =>
-                            handleRateChange(
-                              "rates",
-                              key,
-                              parseFloat(e.target.value) || 0
-                            )
-                          }
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    {Object.entries(taxParams.rates).map(([key, value]) => (
-                      <div key={key} className="border rounded-md p-3">
-                        <div className="text-xs text-muted-foreground">
-                          {RATE_LABELS[key] ?? key}
-                        </div>
-                        <div className="font-medium">{value}%</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Ставки сверх лимита */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <TrendingDown className="h-4 w-4" />
-              Ставки сверх лимита
-            </h3>
-
-            {taxParams && (
-              <div className="space-y-3">
-                {editing ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    {Object.entries(taxParams.ratesOverLimit).map(
-                      ([key, value]) => (
-                        <div key={key} className="space-y-2">
-                          <Label className="text-xs">
-                            {RATE_LABELS[key] ?? key} (%)
-                          </Label>
-                          <Input
-                            type="number"
-                            step="0.1"
-                            min="0"
-                            max="100"
-                            value={value}
-                            onChange={(e) =>
-                              handleRateChange(
-                                "ratesOverLimit",
-                                key,
-                                parseFloat(e.target.value) || 0
-                              )
-                            }
-                          />
-                        </div>
-                      )
-                    )}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    {Object.entries(taxParams.ratesOverLimit).map(
-                      ([key, value]) => (
-                        <div key={key} className="border rounded-md p-3">
-                          <div className="text-xs text-muted-foreground">
-                            {RATE_LABELS[key] ?? key}
-                          </div>
-                          <div className="font-medium">{value}%</div>
-                        </div>
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* НДФЛ */}
-          <div>
-            <h3 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <Calculator className="h-4 w-4" />
-              НДФЛ
-            </h3>
-
-            {taxParams && (
-              <div className="space-y-3">
-                {editing ? (
-                  <div className="grid grid-cols-3 gap-3">
-                    {Object.entries(taxParams.ndfl).map(([key, value]) => (
-                      <div key={key} className="space-y-2">
-                        <Label className="text-xs">
-                          {NDFL_LABELS[key] ?? key}
-                        </Label>
-                        <Input
-                          type="number"
-                          step={key === "threshold" ? "1000" : "0.1"}
-                          min="0"
-                          value={value}
-                          onChange={(e) =>
-                            handleNdflChange(
-                              key,
-                              parseFloat(e.target.value) || 0
-                            )
-                          }
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 gap-3 text-sm">
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Базовая ставка
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.ndfl.baseRate}%
-                      </div>
-                    </div>
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Порог
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.ndfl.threshold.toLocaleString("ru-RU")} ₽
-                      </div>
-                    </div>
-                    <div className="border rounded-md p-3">
-                      <div className="text-xs text-muted-foreground">
-                        Сверх порога
-                      </div>
-                      <div className="font-medium">
-                        {taxParams.ndfl.overRate}%
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Кнопки */}
-          {!isViewMode && (
-            <>
-              {editing ? (
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    onClick={handleSave}
-                    disabled={updateTax.isPending}
-                  >
-                    <Save className="mr-1 h-3.5 w-3.5" /> Сохранить
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={handleCancel}>
-                    <X className="mr-1 h-3.5 w-3.5" /> Отмена
-                  </Button>
+          {/* === НДФЛ === */}
+          <TabsContent value="ndfl" className="space-y-3">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Налог на доходы физических лиц (НДФЛ)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label="Базовая ставка (%)" hint="Применяется до порога">
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={toPercent(taxParams.ndfl.baseRate)}
+                      onChange={(e) =>
+                        updateRate("ndfl", "baseRate", fromPercent(e.target.value))
+                      }
+                    />
+                  </Field>
+                  <Field label="Порог (₽/год)" hint="Сумма годового дохода">
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      value={formatInput(taxParams.ndfl.threshold)}
+                      onChange={(e) =>
+                        setTaxParams({
+                          ndfl: {
+                            ...taxParams.ndfl,
+                            threshold: parseNumber(e.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Ставка сверх порога (%)" hint="Прогрессивная шкала">
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={toPercent(taxParams.ndfl.overRate)}
+                      onChange={(e) =>
+                        updateRate("ndfl", "overRate", fromPercent(e.target.value))
+                      }
+                    />
+                  </Field>
                 </div>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setEditing(true)}
+                <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+                  <strong className="text-foreground">Пример:</strong> при доходе
+                  6 000 000 ₽/год НДФЛ ={" "}
+                  {formatInput(taxParams.ndfl.threshold)} ×{" "}
+                  {toPercent(taxParams.ndfl.baseRate)}% +{" "}
+                  {formatInput(6_000_000 - taxParams.ndfl.threshold)} ×{" "}
+                  {toPercent(taxParams.ndfl.overRate)}% ={" "}
+                  <strong className="text-foreground">
+                    {formatInput(
+                      taxParams.ndfl.threshold * taxParams.ndfl.baseRate +
+                        (6_000_000 - taxParams.ndfl.threshold) *
+                          taxParams.ndfl.overRate,
+                    )}{" "}
+                    ₽
+                  </strong>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* === Страховые взносы === */}
+          <TabsContent value="insurance" className="space-y-3">
+            {/* ПФР */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  ПФР — пенсионные взносы
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field
+                    label="Ставка до предельной базы (%)"
+                    hint="Стандарт — 22%"
+                  >
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={toPercent(taxParams.rates.pension)}
+                      onChange={(e) =>
+                        updateRate(
+                          "rates",
+                          "pension",
+                          fromPercent(e.target.value),
+                        )
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Предельная база (₽/год)"
+                    hint="2025: 2 759 000 ₽"
+                  >
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      value={formatInput(taxParams.pensionLimit)}
+                      onChange={(e) =>
+                        setTaxParams({
+                          pensionLimit: parseNumber(e.target.value),
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Ставка сверх предельной базы (%)"
+                    hint="Стандарт — 10%"
+                  >
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={toPercent(taxParams.ratesOverLimit.pension)}
+                      onChange={(e) =>
+                        updateRate(
+                          "ratesOverLimit",
+                          "pension",
+                          fromPercent(e.target.value),
+                        )
+                      }
+                    />
+                  </Field>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ФФОМС */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  ФФОМС — медицинские взносы
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Field
+                  label="Ставка (%)"
+                  hint="Без предельной базы. Стандарт — 5,1%"
                 >
-                  Редактировать ставки
-                </Button>
-              )}
-            </>
-          )}
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    value={toPercent(taxParams.rates.medical)}
+                    onChange={(e) =>
+                      updateRate(
+                        "rates",
+                        "medical",
+                        fromPercent(e.target.value),
+                      )
+                    }
+                  />
+                </Field>
+              </CardContent>
+            </Card>
+
+            {/* ФСС */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  ФСС — социальные взносы (ВНиМ)
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field
+                    label="Ставка до предельной базы (%)"
+                    hint="Стандарт — 2,9%"
+                  >
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={toPercent(taxParams.rates.social)}
+                      onChange={(e) =>
+                        updateRate(
+                          "rates",
+                          "social",
+                          fromPercent(e.target.value),
+                        )
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Предельная база (₽/год)"
+                    hint="2025: 2 220 000 ₽"
+                  >
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      value={formatInput(taxParams.socialLimit)}
+                      onChange={(e) =>
+                        setTaxParams({
+                          socialLimit: parseNumber(e.target.value),
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Травматизм */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Травматизм (от несчастных случаев)
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Field
+                  label="Ставка (%)"
+                  hint="Зависит от класса проф. риска. Минимум — 0,2%"
+                >
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    value={toPercent(taxParams.rates.injury)}
+                    onChange={(e) =>
+                      updateRate(
+                        "rates",
+                        "injury",
+                        fromPercent(e.target.value),
+                      )
+                    }
+                  />
+                </Field>
+              </CardContent>
+            </Card>
+
+            <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+              <strong className="text-foreground">Суммарная ставка</strong> до
+              предельных баз:{" "}
+              <strong className="text-foreground">
+                {(
+                  (taxParams.rates.pension +
+                    taxParams.rates.medical +
+                    taxParams.rates.social +
+                    taxParams.rates.injury) *
+                  100
+                ).toFixed(2)}
+                %
+              </strong>{" "}
+              (ПФР {toPercent(taxParams.rates.pension)}% + ФФОМС{" "}
+              {toPercent(taxParams.rates.medical)}% + ФСС{" "}
+              {toPercent(taxParams.rates.social)}% + травматизм{" "}
+              {toPercent(taxParams.rates.injury)}%)
+            </div>
+          </TabsContent>
+        </Tabs>
+
+        <div className="flex items-center justify-between gap-2 border-t pt-3">
+          <Button variant="outline" size="sm" onClick={handleReset}>
+            <RotateCcw className="mr-1 h-3.5 w-3.5" />
+            Сбросить к 2025
+          </Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Закрыть
+          </Button>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <Label className="text-xs">{label}</Label>
+      {children}
+      {hint && (
+        <div className="text-[10px] text-muted-foreground">{hint}</div>
+      )}
+    </div>
   );
 }

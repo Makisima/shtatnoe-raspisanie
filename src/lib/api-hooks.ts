@@ -4,9 +4,28 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { OrgNodeData, TaxParams, OrgTreeSnapshot, UserRole } from '@/lib/types'
 
+// ──────────────── Helpers
+/**
+ * Flatten a nested tree (nodes with children) into a flat array.
+ * The server /api/org/tree returns a NESTED tree: [{ ...company, children: [{ ...dept, children: [...] }] }]
+ * But tree-utils functions (getChildren, rollupNode, etc.) expect a FLAT array and filter by parentId.
+ * This function strips `children` and flattens recursively.
+ */
+function flattenTree(nodes: OrgNodeData[]): OrgNodeData[] {
+  const result: OrgNodeData[] = []
+  for (const node of nodes) {
+    const { children, ...rest } = node
+    result.push(rest)
+    if (children && children.length > 0) {
+      result.push(...flattenTree(children))
+    }
+  }
+  return result
+}
+
 // ──────────────── Tree
-// ВАЖНО: сервер /api/org/tree возвращает { tree, taxParams }, но клиент работает с { nodes, taxParams }.
-// Здесь нормализуем ответ — на случай если сервер вернёт tree или nodes.
+// ВАЖНО: сервер /api/org/tree возвращает { tree, taxParams } с ВЛОЖЕННЫМ деревом.
+// Здесь нормализуем: 1) берём tree или nodes, 2) делаем плоским (flatten).
 export function useOrgTree() {
   return useQuery<{
     nodes: OrgNodeData[]
@@ -17,9 +36,10 @@ export function useOrgTree() {
       const res = await fetch('/api/org/tree')
       if (!res.ok) throw new Error('Не удалось загрузить дерево')
       const data = await res.json()
-      // Нормализация: сервер может вернуть tree или nodes
+      // Нормализация: сервер может вернуть tree или nodes + flatten вложенных children
+      const rawNodes = data.nodes || data.tree || []
       return {
-        nodes: data.nodes || data.tree || [],
+        nodes: flattenTree(rawNodes),
         taxParams: data.taxParams,
       }
     },

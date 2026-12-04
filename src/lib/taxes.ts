@@ -134,6 +134,8 @@ export function formatRub(value: number, fractionDigits = 0): string {
 
 /** Компактный формат для шапок */
 export function formatRubShort(value: number): string {
+  // ИСПРАВЛЕНО: защита от NaN/Infinity — как в formatRub
+  if (!Number.isFinite(value)) return "0 ₽";
   if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)} млрд ₽`;
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} млн ₽`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(0)} тыс ₽`;
