@@ -114,8 +114,9 @@ export function rollupNode(
     nodeId: id,
     headcount,
     totalRate: Math.round(totalRate * 100) / 100,
+	vacantRate: Math.round(vacantRate * 100) / 100,
     monthlyFot,
-    annualFot,
+    annualFot,vacantRate
     insuranceMonthly,
     insuranceAnnual,
     ndflAnnual,

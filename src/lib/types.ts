@@ -191,4 +191,26 @@ export interface NodeRollup {
   ndflAnnual: number;
   /** Прямые подчинённые (один уровень) */
   directChildren: number;
+  vacantRate: number;
+}
+// ── API-layer типы ───────────────────────────────────────
+export type UserRole = 'ADMIN' | 'EDITOR' | 'VIEWER';
+
+/** Алиас OrgNode — используется в API-слое */
+export type OrgNodeData = OrgNode;
+
+/** Снимок дерева + налогов, как его отдаёт /api/org/tree */
+export interface OrgTreeSnapshot {
+  nodes: OrgNodeData[];
+  interactions: Interaction[];
+  taxParams: TaxParams;
+}
+
+/** Страховые взносы (было в старой версии types.ts) */
+export interface InsuranceBreakdown {
+  pension: number;
+  medical: number;
+  social: number;
+  injury: number;
+  total: number;
 }
