@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
-import type { OrgNodeData, NodeType, TaxParams, CustomField, Interaction } from '@/lib/types'
-import { DEFAULT_TAX_PARAMS } from '@/lib/types'
+import type { OrgNodeData, NodeType, TaxParams, CustomField, Interaction } from '@/lib/taxes'
+import { DEFAULT_TAX_PARAMS } from '@/lib/taxes'
 
 type OrgNodeRow = Awaited<ReturnType<typeof db.orgNode.findMany>>[number]
 
