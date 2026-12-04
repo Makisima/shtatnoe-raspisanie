@@ -10,9 +10,9 @@ import type {
   SavedVariant,
   ViewMode,
 } from "./types";
-import { buildSeedNodes, buildSeedInteractions } from "./seed-data_А";
-import { makeId } from "./seed-data_А";
-import { build2025SeedNodes } from "./seed-data-2025_А";
+import { buildSeedNodes, buildSeedInteractions } from "./seed-data_A";
+import { makeId } from "./seed-data_A";
+import { build2025SeedNodes } from "./seed-data-2025_A";
 import { removeNodeAndDescendants } from "./tree-utils";
 import { DEFAULT_TAX_PARAMS } from "./taxes";
 import type { TaxParams } from "./types";
