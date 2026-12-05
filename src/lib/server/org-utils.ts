@@ -4,6 +4,7 @@ import type {
   NodeType,
   EmployeeStatus,
   TaxParams,
+  Interaction,
 } from '@/lib/types'
 import { DEFAULT_TAX_PARAMS } from '@/lib/taxes'
 
@@ -33,6 +34,20 @@ function mapRow(r: OrgNodeRow): OrgNodeData {
 export async function getTree(): Promise<OrgNodeData[]> {
   const rows = await db.orgNode.findMany({ orderBy: { sortOrder: 'asc' } })
   return rows.map(mapRow)
+}
+
+/** Все связи взаимодействия из БД */
+export async function getInteractions(): Promise<Interaction[]> {
+  const rows = await db.interaction.findMany({
+    orderBy: { createdAt: 'asc' },
+  })
+  return rows.map((r) => ({
+    id: r.id,
+    fromId: r.fromId,
+    toId: r.toId,
+    kind: r.kind as Interaction['kind'],
+    note: r.note ?? undefined,
+  }))
 }
 
 export async function getTaxParams(): Promise<TaxParams> {
