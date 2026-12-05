@@ -1,12 +1,10 @@
-import type { OrgNode, NodeRollup, Interaction } from "./types";
+import type { OrgNode, NodeRollup, Interaction, InsuranceBreakdown, TaxParams } from "./types";
 import {
   calcEmployeeFot,
   addInsurance,
   EMPTY_INSURANCE,
   DEFAULT_TAX_PARAMS,
-  type TaxParams,
 } from "./taxes";
-import type { InsuranceBreakdown } from "./types";
 
 /** Дочерние узлы одного уровня */
 export function getChildren(nodes: OrgNode[], parentId: string | null): OrgNode[] {

@@ -205,12 +205,3 @@ export interface OrgTreeSnapshot {
   interactions: Interaction[];
   taxParams: TaxParams;
 }
-
-/** Страховые взносы (было в старой версии types.ts) */
-export interface InsuranceBreakdown {
-  pension: number;
-  medical: number;
-  social: number;
-  injury: number;
-  total: number;
-}
