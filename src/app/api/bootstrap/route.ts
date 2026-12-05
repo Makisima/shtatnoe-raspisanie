@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
-import { DEFAULT_TAX_PARAMS } from '@/lib/types'
+import { DEFAULT_TAX_PARAMS } from '@/lib/taxes'
 
 // POST /api/bootstrap
 // Создаёт первого админа и демонстрационные данные, ЕСЛИ В БД НЕТ НИ ОДНОГО пользователя.

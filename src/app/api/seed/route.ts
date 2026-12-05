@@ -4,7 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
 import { isAdmin } from '@/lib/permissions'
-import { DEFAULT_TAX_PARAMS } from '@/lib/types'
+import { DEFAULT_TAX_PARAMS } from '@/lib/taxes'
 
 interface SeedBody {
   // 'demo' — посев демонстрационных данных (3 подразделения, должности, сотрудники)
