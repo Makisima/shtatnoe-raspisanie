@@ -35,8 +35,28 @@ type MobileTab = "chart" | "tree" | "details" | "interactions";
 type DesktopTab = "card" | "interactions";
 
 export default function Home() {
+  // ИСПРАВЛЕНО: ВСЕ хуки наверх, до любых return (Rules of Hooks)
   const { data: session, status } = useSession();
+  const nodes = useOrgStore((s) => s.nodes);
+  const selectedId = useOrgStore((s) => s.selectedId);
+  const selectNode = useOrgStore((s) => s.selectNode);
+  const interactionsCount = useOrgStore((s) => s.interactions.length);
+  const [desktopTab, setDesktopTab] = useState<DesktopTab>("card");
+  const [leftView, setLeftView] = useState<LeftView>("chart");
+  // ИСПРАВЛЕНО: было "obileTab" (опечатка), стало "[mobileTab"
+  const [mobileTab, setMobileTab] = useState<MobileTab>("chart");
 
+  const selected = useMemo(
+    () => (selectedId ? findNode(nodes, selectedId) : undefined),
+    [nodes, selectedId],
+  );
+
+  const path = useMemo(
+    () => (selected ? getPath(nodes, selected.id) : []),
+    [nodes, selected],
+  );
+
+  // ТЕПЕРЬ условные return — после всех хуков
   if (status === "loading") {
     return (
       <div className="flex h-[100dvh] flex-col bg-background text-foreground">
@@ -49,24 +69,6 @@ export default function Home() {
   if (!session?.user) {
     return <LoginForm />;
   }
-
-  const nodes = useOrgStore((s) => s.nodes);
-  const selectedId = useOrgStore((s) => s.selectedId);
-  const selectNode = useOrgStore((s) => s.selectNode);
-  const interactionsCount = useOrgStore((s) => s.interactions.length);
-  const [desktopTab, setDesktopTab] = useState<DesktopTab>("card");
-  const [leftView, setLeftView] = useState<LeftView>("chart");
-  const [mobileTab, setMobileTab] = useState<MobileTab>("chart");
-
-  const selected = useMemo(
-    () => (selectedId ? findNode(nodes, selectedId) : undefined),
-    [nodes, selectedId],
-  );
-
-  const path = useMemo(
-    () => (selected ? getPath(nodes, selected.id) : []),
-    [nodes, selected],
-  );
 
   const renderCard = () => {
     if (!selected) {
@@ -97,7 +99,6 @@ export default function Home() {
 
       {/* === MOBILE / TABLET layout (< lg) === */}
       <div className="flex min-h-0 flex-1 flex-col lg:hidden">
-        {/* Mobile tabs */}
         <div className="flex items-center gap-1 overflow-x-auto border-b bg-muted/20 px-2 py-1.5">
           <Tabs
             value={mobileTab}
@@ -128,7 +129,6 @@ export default function Home() {
           </Tabs>
         </div>
 
-        {/* Mobile breadcrumb (only on details tab) */}
         {mobileTab === "details" && path.length > 0 && (
           <div className="flex items-center gap-0.5 overflow-x-auto border-b bg-muted/20 px-3 py-1.5 text-xs">
             {path.map((p, idx) => (
@@ -167,7 +167,6 @@ export default function Home() {
       {/* === DESKTOP layout (>= lg) === */}
       <div className="hidden min-h-0 flex-1 lg:block">
         <ResizablePanelGroup direction="horizontal">
-          {/* Левая панель: переключатель Список / Схема */}
           <ResizablePanel defaultSize={40} minSize={25} maxSize={70}>
             <div className="flex h-full flex-col border-r bg-card">
               <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-2">
@@ -207,7 +206,6 @@ export default function Home() {
 
           <ResizableHandle withHandle />
 
-          {/* Контент */}
           <ResizablePanel defaultSize={60} minSize={30}>
             <div className="flex h-full flex-col">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-2">
