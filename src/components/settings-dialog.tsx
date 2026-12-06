@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useOrgStore } from "@/lib/store";
+import { useWindowStore } from "@/lib/window-store";
+import { exportOrgData } from "@/lib/store";
 import { PRESET_THEMES, getThemeById } from "@/lib/themes";
 import {
   Dialog,
@@ -10,9 +12,18 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+} from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Check, Palette } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Check, Palette, Eye, Download, PanelTop, PanelLeft, PanelRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 interface Props {
   open: boolean;
@@ -23,15 +34,28 @@ export function SettingsDialog({ open, onOpenChange }: Props) {
   const currentThemeId = useOrgStore((s) => s.currentThemeId);
   const setTheme = useOrgStore((s) => s.setTheme);
 
-  const [previewThemeId, setPreviewThemeId] = useState<string | null>(null);
+  const { showHeader, showChart, showCard, toggle } = useWindowStore();
 
+  const [previewThemeId, setPreviewThemeId] = useState<string | null>(null);
   const activeThemeId = previewThemeId ?? currentThemeId;
   const activeTheme = getThemeById(activeThemeId);
 
   const handleSelect = (id: string) => {
-    // Превью без сохранения — пользователь видит, как будет выглядеть
     setPreviewThemeId(id);
     setTheme(id);
+  };
+
+  const handleExport = () => {
+    const data = exportOrgData();
+    const blob = new Blob([data], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `shtatnoe-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Файл сохранён");
+    onOpenChange(false);
   };
 
   return (
@@ -43,168 +67,194 @@ export function SettingsDialog({ open, onOpenChange }: Props) {
             Настройки
           </DialogTitle>
           <DialogDescription>
-            Выберите цветовую гамму приложения — фон, карточки, акценты.
-            Индивидуальные цвета отдельных карточек можно задать в их карточке
-            (кнопка «Цвет»). Текущая схема сохраняется вместе с вариантом
-            штатного расписания.
+            Цветовая гамма, видимость окон и экспорт данных.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {/* Preview block — превью выбранной темы */}
-          <div
-            className="rounded-lg border p-4 transition-colors"
-            style={{
-              background: activeTheme.colors.background,
-              borderColor: activeTheme.colors.border,
-              color: activeTheme.colors.foreground,
-            }}
-          >
-            <div
-              className="mb-2 text-xs uppercase tracking-wide"
-              style={{ color: activeTheme.colors.mutedForeground }}
-            >
-              Превью темы «{activeTheme.name}»
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div
-                className="rounded-md border p-3"
-                style={{
-                  background: activeTheme.colors.card,
-                  borderColor: activeTheme.colors.border,
-                  color: activeTheme.colors.cardForeground,
-                }}
-              >
-                <div className="text-[10px] uppercase opacity-70">Карточка</div>
-                <div className="mt-0.5 text-sm font-semibold">
-                  АО «Интеркросс»
-                </div>
-                <div className="text-xs opacity-70">212 сотрудников</div>
-                <div
-                  className="mt-1.5 inline-block rounded px-1.5 py-0.5 text-xs font-semibold"
-                  style={{
-                    background: activeTheme.colors.primary,
-                    color: activeTheme.colors.primaryForeground,
-                  }}
-                >
-                  21.2 млн ₽
-                </div>
-              </div>
-              <div
-                className="rounded-md border p-3"
-                style={{
-                  background: activeTheme.colors.muted,
-                  borderColor: activeTheme.colors.border,
-                  color: activeTheme.colors.mutedForeground,
-                }}
-              >
-                <div className="text-[10px] uppercase opacity-70">Muted фон</div>
-                <div className="mt-0.5 text-sm">
-                  Текст на приглушённом фоне
-                </div>
-              </div>
-              <div
-                className="rounded-md border p-3"
-                style={{
-                  background: activeTheme.colors.accent,
-                  borderColor: activeTheme.colors.border,
-                  color: activeTheme.colors.accentForeground,
-                }}
-              >
-                <div className="text-[10px] uppercase opacity-70">Accent</div>
-                <div className="mt-0.5 text-sm">Выделение</div>
-              </div>
-            </div>
-          </div>
+        <Tabs defaultValue="colors" className="w-full">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="colors" className="gap-1.5">
+              <Palette className="h-3.5 w-3.5" />
+              Цветовая гамма
+            </TabsTrigger>
+            <TabsTrigger value="windows" className="gap-1.5">
+              <Eye className="h-3.5 w-3.5" />
+              Видимость окон
+            </TabsTrigger>
+            <TabsTrigger value="export" className="gap-1.5">
+              <Download className="h-3.5 w-3.5" />
+              Экспорт
+            </TabsTrigger>
+          </TabsList>
 
-          {/* Themes grid */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {PRESET_THEMES.map((theme) => {
-              const isSelected = currentThemeId === theme.id;
-              return (
+          {/* ─── Вкладка 1: Цветовая гамма ─── */}
+          <TabsContent value="colors" className="mt-4">
+            <p className="mb-3 text-sm text-muted-foreground">
+              Выберите цветовую гамму — фон, карточки, акценты. Схема сохраняется
+              вместе с вариантом штатного расписания.
+            </p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {PRESET_THEMES.map((theme) => (
                 <button
                   key={theme.id}
-                  type="button"
                   onClick={() => handleSelect(theme.id)}
                   className={cn(
-                    "flex items-center gap-3 rounded-lg border p-3 text-left transition-all hover:shadow-md",
-                    isSelected
-                      ? "border-primary ring-2 ring-primary/30"
-                      : "border-border hover:border-primary/40",
+                    "group relative rounded-lg border-2 p-3 text-left transition-all hover:shadow-md",
+                    activeThemeId === theme.id
+                      ? "border-primary ring-2 ring-primary/20"
+                      : "border-border"
                   )}
-                  style={{
-                    background: theme.colors.card,
-                    color: theme.colors.cardForeground,
-                    borderColor: isSelected
-                      ? theme.colors.primary
-                      : theme.colors.border,
-                  }}
                 >
-                  {/* Swatch */}
-                  <div className="flex shrink-0 flex-col gap-1">
+                  {/* Превью цветов */}
+                  <div className="mb-2 flex gap-1">
                     <div
-                      className="h-7 w-7 rounded-md border"
-                      style={{
-                        background: theme.swatch.bg,
-                        borderColor: theme.colors.border,
-                      }}
-                      title="Фон"
+                      className="h-6 w-6 rounded"
+                      style={{ background: theme.swatch.bg }}
                     />
-                    <div className="flex gap-1">
-                      <div
-                        className="h-3 w-3 rounded"
-                        style={{ background: theme.swatch.card }}
-                        title="Карточка"
-                      />
-                      <div
-                        className="h-3 w-3 rounded"
-                        style={{ background: theme.swatch.accent }}
-                        title="Акцент"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Name + description */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-medium">
-                        {theme.name}
-                      </span>
-                      {isSelected && (
-                        <Check
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: theme.colors.primary }}
-                        />
-                      )}
-                    </div>
                     <div
-                      className="truncate text-xs"
-                      style={{ color: theme.colors.mutedForeground }}
-                    >
-                      {theme.description}
-                    </div>
+                      className="h-6 w-6 rounded"
+                      style={{ background: theme.swatch.card }}
+                    />
+                    <div
+                      className="h-6 w-6 rounded"
+                      style={{ background: theme.swatch.accent }}
+                    />
                   </div>
+                  <div className="text-sm font-medium">{theme.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {theme.description}
+                  </div>
+                  {activeThemeId === theme.id && (
+                    <Check className="absolute right-2 top-2 h-4 w-4 text-primary" />
+                  )}
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          </TabsContent>
 
-          {/* Hint */}
-          <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
-            <strong className="text-foreground">Подсказка:</strong> Чтобы
-            изменить цвет отдельной карточки, откройте её (клик по узлу) и
-            нажмите кнопку «Цвет» в карточке подразделения или сотрудника.
-            Цвета отдельных карточек сохраняются в варианте штатного расписания
-            вместе с цветовой схемой.
-          </div>
-        </div>
+          {/* ─── Вкладка 2: Видимость окон ─── */}
+          <TabsContent value="windows" className="mt-4 space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Управляйте видимостью окон приложения. Скройте ненужные панели,
+              чтобы сосредоточиться на нужной информации.
+            </p>
 
-        <div className="flex justify-end">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Закрыть
-          </Button>
-        </div>
+            <div className="space-y-2">
+              <WindowToggle
+                icon={<PanelTop className="h-4 w-4" />}
+                label="Шапка с метриками"
+                description="Сотрудники, ФОТ, налоги, топ-3 подразделения"
+                checked={showHeader}
+                onChange={() => toggle("showHeader")}
+              />
+              <WindowToggle
+                icon={<PanelLeft className="h-4 w-4" />}
+                label="Оргструктура (схема/список)"
+                description="Графическая SVG-схема или дерево-список"
+                checked={showChart}
+                onChange={() => toggle("showChart")}
+              />
+              <WindowToggle
+                icon={<PanelRight className="h-4 w-4" />}
+                label="Карточка узла"
+                description="Детальная информация: карточка подразделения, должности или сотрудника"
+                checked={showCard}
+                onChange={() => toggle("showCard")}
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => useWindowStore.getState().set({ showHeader: true, showChart: true, showCard: true })}
+              >
+                Показать все
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => useWindowStore.getState().set({ showHeader: false, showChart: true, showCard: false })}
+              >
+                Только схема
+              </Button>
+            </div>
+          </TabsContent>
+
+          {/* ─── Вкладка 3: Экспорт ─── */}
+          <TabsContent value="export" className="mt-4 space-y-4">
+            <div className="rounded-md border p-4 bg-muted/20">
+              <div className="flex items-start gap-3">
+                <Download className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-medium text-sm">Экспорт штатного расписания</div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Выгрузить текущее состояние приложения в JSON-файл. Файл содержит
+                    структуру штатного расписания, налоговые параметры, связи и настройки.
+                    В файле только вымышленные ФИО — безопасно для передачи.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1 text-sm">
+              <div className="font-medium">Содержимое файла:</div>
+              <ul className="ml-4 list-disc text-xs text-muted-foreground space-y-0.5">
+                <li>Все узлы (компания, подразделения, должности, сотрудники)</li>
+                <li>Связи взаимодействия</li>
+                <li>Налоговые ставки и предельные базы</li>
+                <li>Позиции карточек на схеме</li>
+                <li>Цветовая схема</li>
+                <li>Сохранённые варианты ШР</li>
+                <li>Дата экспорта</li>
+              </ul>
+            </div>
+
+            <div className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+              ✅ Файл содержит <strong>только вымышленные ФИО</strong> — данные берутся
+              из памяти приложения. Реальные ФИО не попадают в экспорт.
+            </div>
+
+            <Button onClick={handleExport} className="w-full">
+              <Download className="h-4 w-4 mr-2" />
+              Скачать JSON
+            </Button>
+          </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function WindowToggle({
+  icon,
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-3 rounded-md border p-3 transition-colors cursor-pointer",
+        checked ? "bg-muted/20" : "bg-muted/5 opacity-60"
+      )}
+      onClick={onChange}
+    >
+      <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-primary shrink-0">
+        {icon}
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-medium">{label}</div>
+        <div className="text-xs text-muted-foreground">{description}</div>
+      </div>
+      <Checkbox checked={checked} />
+    </div>
   );
 }

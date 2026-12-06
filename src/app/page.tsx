@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { useMemo, useState } from "react";
 import { useOrgStore } from "@/lib/store";
+import { useWindowStore } from "@/lib/window-store";
 import { findNode, getPath } from "@/lib/tree-utils";
 import { CompanyHeader } from "@/components/company-header";
 import { OrgTree } from "@/components/org-tree";
@@ -41,6 +42,7 @@ export default function Home() {
   const selectedId = useOrgStore((s) => s.selectedId);
   const selectNode = useOrgStore((s) => s.selectNode);
   const interactionsCount = useOrgStore((s) => s.interactions.length);
+  const { showHeader, showChart, showCard } = useWindowStore();
   const [desktopTab, setDesktopTab] = useState<DesktopTab>("card");
   const [leftView, setLeftView] = useState<LeftView>("chart");
   // ИСПРАВЛЕНО: было "obileTab" (опечатка), стало "[mobileTab"
@@ -95,7 +97,7 @@ export default function Home() {
 
   return (
     <div className="flex h-[100dvh] flex-col bg-background text-foreground">
-      <CompanyHeader />
+      {showHeader && <CompanyHeader />}
 
       {/* === MOBILE / TABLET layout (< lg) === */}
       <div className="flex min-h-0 flex-1 flex-col lg:hidden">
@@ -167,7 +169,8 @@ export default function Home() {
       {/* === DESKTOP layout (>= lg) === */}
       <div className="hidden min-h-0 flex-1 lg:block">
         <ResizablePanelGroup direction="horizontal">
-          <ResizablePanel defaultSize={40} minSize={25} maxSize={70}>
+          {showChart ? (
+          <ResizablePanel defaultSize={showCard ? 40 : 100} minSize={25} maxSize={100}>
             <div className="flex h-full flex-col border-r bg-card">
               <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-2">
                 <div className="flex items-center gap-1.5 text-sm font-medium">
@@ -204,9 +207,10 @@ export default function Home() {
             </div>
           </ResizablePanel>
 
-          <ResizableHandle withHandle />
+          {showCard && <ResizableHandle withHandle />}
 
-          <ResizablePanel defaultSize={60} minSize={30}>
+          }{showCard ? (
+          <ResizablePanel defaultSize={showChart ? 60 : 100} minSize={30} maxSize={100}>
             <div className="flex h-full flex-col">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-2">
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 overflow-hidden text-sm">
@@ -259,6 +263,7 @@ export default function Home() {
               </div>
             </div>
           </ResizablePanel>
+        ) : null}
         </ResizablePanelGroup>
       </div>
     </div>

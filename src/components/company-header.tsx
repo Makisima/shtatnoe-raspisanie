@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { exportOrgData } from "@/lib/store";
 import { ViewModeToggle } from "./view-mode-toggle";
+import { FileMenu } from "./file-menu";
 import { VariantsManager } from "./variants-manager";
 import { SettingsDialog } from "./settings-dialog";
 import { TaxSettingsDialog } from "./tax-settings-dialog";
@@ -110,6 +111,7 @@ export function CompanyHeader() {
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
+          <FileMenu />
           <Button
             size="sm"
             variant="outline"
@@ -137,10 +139,11 @@ export function CompanyHeader() {
             variant="outline"
             onClick={() => setShowSettings(true)}
             className="h-8 px-2 sm:px-3"
-            title="Настройки — цветовая гамма и др."
+            title="Настройки — цветовая гамма, видимость окон, экспорт данных"
           >
             <Settings className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Настройки</span>
+            <span className="hidden lg:inline text-[10px] text-muted-foreground">цвета · окна · экспорт</span>
           </Button>
           <ViewModeToggle />
           <Button
@@ -157,10 +160,6 @@ export function CompanyHeader() {
                 {savedVariantsCount}
               </span>
             )}
-          </Button>
-          <Button size="sm" variant="outline" onClick={handleExport} className="h-8 px-2 sm:px-3">
-            <Download className="mr-1 h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Экспорт</span>
           </Button>
         </div>
       </div>
