@@ -1,5 +1,4 @@
 "use client";
-
 import { useMemo, useState } from "react";
 import { useOrgStore } from "@/lib/store";
 import { rollupNode, getChildren } from "@/lib/tree-utils";
@@ -11,7 +10,6 @@ import {
   TrendingUp,
   PiggyBank,
   Calculator,
-  Download,
   Layers,
   Settings,
   Percent,
@@ -36,7 +34,6 @@ export function CompanyHeader() {
   );
   const isDirty = useOrgStore((s) => s.isDirty);
   const taxParams = useOrgStore((s) => s.taxParams);
-
   const [showVariants, setShowVariants] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showTaxSettings, setShowTaxSettings] = useState(false);
@@ -48,7 +45,6 @@ export function CompanyHeader() {
     [nodes, root, taxParams],
   );
 
-  // топ-3 подразделения по ФОТ
   const topDepartments = useMemo(() => {
     if (!root) return [];
     const directDepts = getChildren(nodes, root.id).filter(
@@ -143,7 +139,9 @@ export function CompanyHeader() {
           >
             <Settings className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Настройки</span>
-            <span className="hidden lg:inline text-[10px] text-muted-foreground">цвета · окна · экспорт</span>
+            <span className="hidden lg:inline text-[10px] text-muted-foreground">
+              цвета · окна · экспорт
+            </span>
           </Button>
           <ViewModeToggle />
           <Button
@@ -271,6 +269,7 @@ function HeaderStat({
         : tone === "emerald"
           ? "border-emerald-500/30 bg-emerald-500/5"
           : "border-border bg-card";
+
   return (
     <div className={cn("min-w-0 overflow-hidden rounded-md border p-2 sm:p-2.5", toneClass)}>
       <div className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">

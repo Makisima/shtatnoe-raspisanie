@@ -1,9 +1,7 @@
 "use client";
-
 import { useSession } from "next-auth/react";
 import { LoginForm } from "@/components/auth/login-form";
 import { Skeleton } from "@/components/ui/skeleton";
-
 import { useMemo, useState } from "react";
 import { useOrgStore } from "@/lib/store";
 import { useWindowStore } from "@/lib/window-store";
@@ -15,6 +13,7 @@ import { EmployeeCard } from "@/components/employee-card";
 import { DepartmentCard } from "@/components/department-card";
 import { PositionCard } from "@/components/position-card";
 import { InteractionsPanel } from "@/components/interactions-panel";
+import { FloatingWindowMenu } from "@/components/floating-window-menu";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -36,7 +35,6 @@ type MobileTab = "chart" | "tree" | "details" | "interactions";
 type DesktopTab = "card" | "interactions";
 
 export default function Home() {
-  // ИСПРАВЛЕНО: ВСЕ хуки наверх, до любых return (Rules of Hooks)
   const { data: session, status } = useSession();
   const nodes = useOrgStore((s) => s.nodes);
   const selectedId = useOrgStore((s) => s.selectedId);
@@ -45,7 +43,6 @@ export default function Home() {
   const { showHeader, showChart, showCard } = useWindowStore();
   const [desktopTab, setDesktopTab] = useState<DesktopTab>("card");
   const [leftView, setLeftView] = useState<LeftView>("chart");
-  // ИСПРАВЛЕНО: было "obileTab" (опечатка), стало "[mobileTab"
   const [mobileTab, setMobileTab] = useState<MobileTab>("chart");
 
   const selected = useMemo(
@@ -58,12 +55,13 @@ export default function Home() {
     [nodes, selected],
   );
 
-  // ТЕПЕРЬ условные return — после всех хуков
   if (status === "loading") {
     return (
       <div className="flex h-[100dvh] flex-col bg-background text-foreground">
         <Skeleton className="h-20 w-full" />
-        <div className="flex-1 p-4"><Skeleton className="h-full w-full" /></div>
+        <div className="flex-1 p-4">
+          <Skeleton className="h-full w-full" />
+        </div>
       </div>
     );
   }
@@ -97,9 +95,9 @@ export default function Home() {
 
   return (
     <div className="flex h-[100dvh] flex-col bg-background text-foreground">
+      <FloatingWindowMenu />
       {showHeader && <CompanyHeader />}
 
-      {/* === MOBILE / TABLET layout (< lg) === */}
       <div className="flex min-h-0 flex-1 flex-col lg:hidden">
         <div className="flex items-center gap-1 overflow-x-auto border-b bg-muted/20 px-2 py-1.5">
           <Tabs
@@ -166,104 +164,103 @@ export default function Home() {
         </div>
       </div>
 
-      {/* === DESKTOP layout (>= lg) === */}
       <div className="hidden min-h-0 flex-1 lg:block">
         <ResizablePanelGroup direction="horizontal">
-          {showChart ? (
-          <ResizablePanel defaultSize={showCard ? 40 : 100} minSize={25} maxSize={100}>
-            <div className="flex h-full flex-col border-r bg-card">
-              <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-2">
-                <div className="flex items-center gap-1.5 text-sm font-medium">
-                  <Layers className="h-4 w-4 text-primary" />
-                  Оргструктура
+          {showChart && (
+            <ResizablePanel defaultSize={showCard ? 40 : 100} minSize={25} maxSize={100}>
+              <div className="flex h-full flex-col border-r bg-card">
+                <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-2">
+                  <div className="flex items-center gap-1.5 text-sm font-medium">
+                    <Layers className="h-4 w-4 text-primary" />
+                    Оргструктура
+                  </div>
+                  <div className="ml-auto">
+                    <Tabs
+                      value={leftView}
+                      onValueChange={(v) => setLeftView(v as LeftView)}
+                    >
+                      <TabsList className="h-8">
+                        <TabsTrigger value="chart" className="text-xs">
+                          <GitBranch className="mr-1 h-3 w-3" />
+                          Схема
+                        </TabsTrigger>
+                        <TabsTrigger value="tree" className="text-xs">
+                          <ListTree className="mr-1 h-3 w-3" />
+                          Список
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  </div>
                 </div>
-                <div className="ml-auto">
+                {leftView === "chart" ? (
+                  <div className="min-h-0 flex-1 text-left">
+                    <OrgChart />
+                  </div>
+                ) : (
+                  <div className="min-h-0 flex-1 text-left">
+                    <OrgTree />
+                  </div>
+                )}
+              </div>
+            </ResizablePanel>
+          )}
+
+          {showChart && showCard && <ResizableHandle withHandle />}
+
+          {showCard && (
+            <ResizablePanel defaultSize={showChart ? 60 : 100} minSize={30} maxSize={100}>
+              <div className="flex h-full flex-col">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-2">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 overflow-hidden text-sm">
+                    {path.length === 0 ? (
+                      <span className="text-muted-foreground">
+                        Узел не выбран
+                      </span>
+                    ) : (
+                      path.map((p, idx) => (
+                        <span key={p.id} className="flex shrink-0 items-center gap-0.5">
+                          {idx > 0 && (
+                            <ChevronRight className="h-3 w-3 text-muted-foreground" />
+                          )}
+                          <button
+                            onClick={() => selectNode(p.id)}
+                            className={cn(
+                              "rounded px-1 py-0.5 hover:bg-muted",
+                              idx === path.length - 1 && "font-semibold",
+                            )}
+                          >
+                            {p.name}
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
                   <Tabs
-                    value={leftView}
-                    onValueChange={(v) => setLeftView(v as LeftView)}
+                    value={desktopTab}
+                    onValueChange={(v) => setDesktopTab(v as DesktopTab)}
+                    className="shrink-0"
                   >
                     <TabsList className="h-8">
-                      <TabsTrigger value="chart" className="text-xs">
-                        <GitBranch className="mr-1 h-3 w-3" />
-                        Схема
+                      <TabsTrigger value="card" className="text-xs">
+                        Карточка
                       </TabsTrigger>
-                      <TabsTrigger value="tree" className="text-xs">
-                        <ListTree className="mr-1 h-3 w-3" />
-                        Список
+                      <TabsTrigger value="interactions" className="text-xs">
+                        <Network className="mr-1 h-3 w-3" />
+                        Связи ({interactionsCount})
                       </TabsTrigger>
                     </TabsList>
                   </Tabs>
                 </div>
-              </div>
-              {leftView === "chart" ? (
-                <div className="min-h-0 flex-1 text-left">
-                  <OrgChart />
-                </div>
-              ) : (
-                <div className="min-h-0 flex-1 text-left">
-                  <OrgTree />
-                </div>
-              )}
-            </div>
-          </ResizablePanel>
-
-          {showCard && <ResizableHandle withHandle />}
-
-          }{showCard ? (
-          <ResizablePanel defaultSize={showChart ? 60 : 100} minSize={30} maxSize={100}>
-            <div className="flex h-full flex-col">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-2">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 overflow-hidden text-sm">
-                  {path.length === 0 ? (
-                    <span className="text-muted-foreground">
-                      Узел не выбран
-                    </span>
+                <div className="min-h-0 flex-1 overflow-auto p-4">
+                  {desktopTab === "interactions" ? (
+                    <InteractionsPanel />
                   ) : (
-                    path.map((p, idx) => (
-                      <span key={p.id} className="flex shrink-0 items-center gap-0.5">
-                        {idx > 0 && (
-                          <ChevronRight className="h-3 w-3 text-muted-foreground" />
-                        )}
-                        <button
-                          onClick={() => selectNode(p.id)}
-                          className={cn(
-                            "rounded px-1 py-0.5 hover:bg-muted",
-                            idx === path.length - 1 && "font-semibold",
-                          )}
-                        >
-                          {p.name}
-                        </button>
-                      </span>
-                    ))
+                    renderCard()
                   )}
                 </div>
-                <Tabs
-                  value={desktopTab}
-                  onValueChange={(v) => setDesktopTab(v as DesktopTab)}
-                  className="shrink-0"
-                >
-                  <TabsList className="h-8">
-                    <TabsTrigger value="card" className="text-xs">
-                      Карточка
-                    </TabsTrigger>
-                    <TabsTrigger value="interactions" className="text-xs">
-                      <Network className="mr-1 h-3 w-3" />
-                      Связи ({interactionsCount})
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
               </div>
-
-              <div className="min-h-0 flex-1 overflow-auto p-4">
-                {desktopTab === "interactions" ? (
-                  <InteractionsPanel />
-                ) : (
-                  renderCard()
-                )}
-              </div>
-            </div>
-          </ResizablePanel>
-        ) : null}
+            </ResizablePanel>
+          )}
         </ResizablePanelGroup>
       </div>
     </div>

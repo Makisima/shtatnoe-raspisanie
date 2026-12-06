@@ -1,19 +1,19 @@
 "use client";
-
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 interface WindowState {
-  /** Показывать шапку с метриками ФОТ */
   showHeader: boolean;
-  /** Показывать панель оргструктуры (схема/список) */
   showChart: boolean;
-  /** Показывать правую панель с карточкой */
   showCard: boolean;
-  /** Переключить видимость окна */
-  toggle: (key: "showHeader" | "showChart" | "showCard") => void;
-  /** Установить видимость напрямую */
-  set: (patch: Partial<Pick<WindowState, "showHeader" | "showChart" | "showCard">>) => void;
+  setShowHeader: (value: boolean) => void;
+  setShowChart: (value: boolean) => void;
+  setShowCard: (value: boolean) => void;
+  toggleHeader: () => void;
+  toggleChart: () => void;
+  toggleCard: () => void;
+  showAll: () => void;
+  hideAll: () => void;
 }
 
 export const useWindowStore = create<WindowState>()(
@@ -22,8 +22,14 @@ export const useWindowStore = create<WindowState>()(
       showHeader: true,
       showChart: true,
       showCard: true,
-      toggle: (key) => set((s) => ({ [key]: !s[key] })),
-      set: (patch) => set(patch),
+      setShowHeader: (value) => set({ showHeader: value }),
+      setShowChart: (value) => set({ showChart: value }),
+      setShowCard: (value) => set({ showCard: value }),
+      toggleHeader: () => set((s) => ({ showHeader: !s.showHeader })),
+      toggleChart: () => set((s) => ({ showChart: !s.showChart })),
+      toggleCard: () => set((s) => ({ showCard: !s.showCard })),
+      showAll: () => set({ showHeader: true, showChart: true, showCard: true }),
+      hideAll: () => set({ showHeader: false, showChart: false, showCard: false }),
     }),
     { name: "window-visibility-store" }
   )

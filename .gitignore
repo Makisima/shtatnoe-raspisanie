@@ -5,8 +5,8 @@
 # Основные файлы с реальными ФИО и окладами сотрудников АО «Интеркросс»
 src/lib/seed-data.ts
 src/lib/seed-data-2025.ts
-src/lib/real-salaries.ts
-src/lib/charters.ts
+# src/lib/real-salaries.ts
+# src/lib/charters.ts
 
 # Папки обмена данными (содержат реальные ФИО сотрудников)
 download/
