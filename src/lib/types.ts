@@ -100,7 +100,7 @@ export interface SavedVariant {
   nodes: OrgNode[];
   interactions: Interaction[];
   positionOverrides: Record<string, PositionOverride>;
-  collapsedIds: string[];
+  collapsedIds?: string[];
   /** Свёрнутые узлы в графической схеме */
   collapsedInChartIds?: string[];
   /** Id цветовой схемы (см. PRESET_THEMES) */

@@ -673,12 +673,10 @@ export const useOrgStore = create<OrgState>()(
       },
 
       setCollapsedInChart: (ids) =>
-        collapsedIds: [],
         set({ collapsedInChartIds: ids }),
 
       toggleCollapsedInChart: (id) =>
         set((s) => ({
-          collapsedIds: [],
           collapsedInChartIds: s.collapsedInChartIds.includes(id)
             ? s.collapsedInChartIds.filter((x) => x !== id)
             : [...s.collapsedInChartIds, id],
