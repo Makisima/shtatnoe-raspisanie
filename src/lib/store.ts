@@ -28,6 +28,7 @@ interface OrgState {
   // Position overrides для схемы — теперь в store (сохраняются вместе с вариантом)
   positionOverrides: Record<string, PositionOverride>;
   // Состояние свёрнутости узлов в схеме
+  collapsedIds: [],
   collapsedInChartIds: string[];
 
   // Режим просмотра/редактирования
@@ -175,6 +176,7 @@ export const useOrgStore = create<OrgState>()(
         .map((n) => n.id),
 
       positionOverrides: {},
+      collapsedIds: [],
       collapsedInChartIds: computeInitialCollapsed(initialNodes),
 
       viewMode: "edit",
@@ -224,6 +226,7 @@ export const useOrgStore = create<OrgState>()(
           nodes: nodes2023,
           interactions: initialInteractions,
           positionOverrides: {},
+          collapsedIds: [],
           collapsedInChartIds: computeInitialCollapsed(nodes2023),
           themeId: DEFAULT_THEME_ID,
           chartZoom: 1,
@@ -241,6 +244,7 @@ export const useOrgStore = create<OrgState>()(
           nodes: nodes2025,
           interactions: [],
           positionOverrides: {},
+          collapsedIds: [],
           collapsedInChartIds: computeInitialCollapsed(nodes2025),
           themeId: DEFAULT_THEME_ID,
           chartZoom: 1,
@@ -524,6 +528,7 @@ export const useOrgStore = create<OrgState>()(
             interactions: newInteractions,
             selectedId: newSelected,
             positionOverrides: newPositionOverrides,
+            collapsedIds: [],
             collapsedInChartIds: newCollapsedInChart,
             isDirty: true,
           };
@@ -668,10 +673,12 @@ export const useOrgStore = create<OrgState>()(
       },
 
       setCollapsedInChart: (ids) =>
+        collapsedIds: [],
         set({ collapsedInChartIds: ids }),
 
       toggleCollapsedInChart: (id) =>
         set((s) => ({
+          collapsedIds: [],
           collapsedInChartIds: s.collapsedInChartIds.includes(id)
             ? s.collapsedInChartIds.filter((x) => x !== id)
             : [...s.collapsedInChartIds, id],
@@ -691,6 +698,7 @@ export const useOrgStore = create<OrgState>()(
           nodes: s.nodes,
           interactions: s.interactions,
           positionOverrides: s.positionOverrides,
+          collapsedIds: [],
           collapsedInChartIds: s.collapsedInChartIds,
           themeId: s.currentThemeId,
           chartZoom: s.chartZoom,
@@ -716,6 +724,7 @@ export const useOrgStore = create<OrgState>()(
                   nodes: s.nodes,
                   interactions: s.interactions,
                   positionOverrides: s.positionOverrides,
+                  collapsedIds: [],
                   collapsedInChartIds: s.collapsedInChartIds,
                   themeId: s.currentThemeId,
                   chartZoom: s.chartZoom,
@@ -738,6 +747,7 @@ export const useOrgStore = create<OrgState>()(
           nodes: variant.nodes,
           interactions: variant.interactions,
           positionOverrides: variant.positionOverrides,
+          collapsedIds: [],
           collapsedInChartIds: variant.collapsedInChartIds,
           currentThemeId: variant.themeId,
           chartZoom: variant.chartZoom ?? 1,
@@ -780,6 +790,7 @@ export const useOrgStore = create<OrgState>()(
             .filter((n) => n.type === "company" || n.type === "department")
             .map((n) => n.id),
           positionOverrides: {},
+          collapsedIds: [],
           collapsedInChartIds: computeInitialCollapsed(freshNodes),
           currentThemeId: DEFAULT_THEME_ID,
           taxParams: DEFAULT_TAX_PARAMS,
@@ -804,6 +815,7 @@ export const useOrgStore = create<OrgState>()(
             .filter((n) => n.type === "company" || n.type === "department")
             .map((n) => n.id),
           positionOverrides: {},
+          collapsedIds: [],
           collapsedInChartIds: computeInitialCollapsed(freshNodes),
           currentThemeId: DEFAULT_THEME_ID,
           taxParams: DEFAULT_TAX_PARAMS,
@@ -825,6 +837,7 @@ export const useOrgStore = create<OrgState>()(
             .filter((n) => n.type !== "employee")
             .map((n) => n.id),
           positionOverrides: {},
+          collapsedIds: [],
           collapsedInChartIds: computeInitialCollapsed(freshNodes),
           currentThemeId: DEFAULT_THEME_ID,
           taxParams: data.taxParams ?? DEFAULT_TAX_PARAMS,
@@ -868,6 +881,7 @@ export const useOrgStore = create<OrgState>()(
                   (i) => ({ id: makeId("int"), ...i }),
                 ),
                 positionOverrides: {},
+                collapsedIds: [],
                 collapsedInChartIds: computeInitialCollapsed(buildSeedNodes()),
                 themeId: DEFAULT_THEME_ID,
                 chartZoom: 1,
@@ -887,6 +901,7 @@ export const useOrgStore = create<OrgState>()(
                 nodes: nodes2025,
                 interactions: [],
                 positionOverrides: {},
+                collapsedIds: [],
                 collapsedInChartIds: computeInitialCollapsed(nodes2025),
                 themeId: DEFAULT_THEME_ID,
                 chartZoom: 1,

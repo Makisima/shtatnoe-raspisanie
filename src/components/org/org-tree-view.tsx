@@ -45,7 +45,7 @@ function NodeRow({ node, depth }: { node: OrgNodeData; depth: number }) {
   const [creating, setCreating] = useState(false)
   const deleteNode = useDeleteNode()
   const { data: session } = useSession()
-  const editable = canEdit(session)
+  const editable = canEdit(session as any)
 
   const meta = TYPE_META[node.type]
   const Icon = meta.icon
@@ -186,7 +186,7 @@ function NodeRow({ node, depth }: { node: OrgNodeData; depth: number }) {
 export function OrgTreeView() {
   const { data, isLoading, error } = useOrgTree()
   const { data: session } = useSession()
-  const editable = canEdit(session)
+  const editable = canEdit(session as any)
 
   if (isLoading) {
     return (
@@ -235,7 +235,7 @@ export function OrgTreeView() {
         </div>
       </div>
       <div className="p-2 max-h-[70vh] overflow-y-auto">
-        {tree.map((node) => (
+        {tree.map((node: any) => (
           <NodeRow key={node.id} node={node} depth={0} />
         ))}
       </div>

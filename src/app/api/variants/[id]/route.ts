@@ -20,7 +20,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     payload = JSON.parse(v.payload) as OrgTreeSnapshot
   } catch {
-    payload = { nodes: [] }
+    payload = { nodes: [], interactions: [], taxParams: { year: 2025, pensionLimit: 2759000, socialLimit: 2220000, rates: { pension: 0.22, medical: 0.051, social: 0.029, injury: 0.002 }, ratesOverLimit: { pension: 0.10, medical: 0.051, social: 0, injury: 0.002 }, ndfl: { baseRate: 0.13, threshold: 5000000, overRate: 0.15 } } }
   }
 
   return NextResponse.json({

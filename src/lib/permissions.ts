@@ -24,28 +24,28 @@ export function roleOrder(role?: string): number {
   return 0
 }
 
-export function isAdmin(session?: Session | null): boolean {
+export function isAdmin(session?: Session | null | undefined | undefined): boolean {
   return (session?.user as any)?.role === 'ADMIN'
 }
 
-export function canEdit(session?: Session | null): boolean {
+export function canEdit(session?: Session | null | undefined | undefined): boolean {
   const role = (session?.user as any)?.role
   return role === 'ADMIN' || role === 'EDITOR'
 }
 
-export function canView(session?: Session | null): boolean {
+export function canView(session?: Session | null | undefined | undefined): boolean {
   const role = (session?.user as any)?.role
   return role === 'ADMIN' || role === 'EDITOR' || role === 'VIEWER'
 }
 
 // Может ли пользователь управлять учётками других
-export function canManageUsers(session?: Session | null): boolean {
+export function canManageUsers(session?: Session | null | undefined | undefined): boolean {
   return isAdmin(session)
 }
 
 // Может ли пользователь удалить/изменить пользователя с ролью targetRole
 export function canMutateUser(
-  session?: Session | null,
+  session?: Session | null | undefined | undefined,
   targetRole?: string,
   targetId?: string,
 ): boolean {

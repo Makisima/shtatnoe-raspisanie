@@ -1,4 +1,8 @@
-// Дополнение типов NextAuth — добавляем role в Session.user
+// Дополнение типов NextAuth — ВАЖНО: import "next-auth" делает файл модулем,
+// что превращает declare module в AUGMENTATION (не замену).
+// Без import TypeScript затирает все экспорты next-auth.
+import "next-auth"
+
 declare module 'next-auth' {
   interface Session {
     user: {

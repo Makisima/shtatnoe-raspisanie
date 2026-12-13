@@ -65,19 +65,19 @@ export function NodeEditor({ mode, node, parentNode, defaultType, onClose }: Pro
         salary: form.salary !== '' ? Number(form.salary) : undefined,
         rate: form.rate !== '' ? Number(form.rate) : undefined,
         isVacancy: form.isVacancy,
-        status: form.status,
+        status: form.status as any,
       })
     } else if (node) {
       await updateNode.mutateAsync({
         id: node.id,
         name: form.name,
-        shortDescription: form.shortDescription || null,
-        fullCharter: form.fullCharter || null,
+        shortDescription: form.shortDescription || undefined,
+        fullCharter: form.fullCharter || undefined,
         plannedRate: form.plannedRate !== '' ? Number(form.plannedRate) : null,
         salary: form.salary !== '' ? Number(form.salary) : null,
         rate: form.rate !== '' ? Number(form.rate) : null,
         isVacancy: form.isVacancy,
-        status: form.status,
+        status: form.status as any,
       })
     }
     onClose()
