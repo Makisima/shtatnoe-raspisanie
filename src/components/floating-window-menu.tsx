@@ -12,35 +12,24 @@ import { Check, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function FloatingWindowMenu() {
-  const {
-    showHeader,
-    showChart,
-    showCard,
-    setShowHeader,
-    setShowChart,
-    setShowCard,
-    showAll,
-  } = useWindowStore();
+  const { showHeader, showChart, showCard, set } = useWindowStore();
   const [open, setOpen] = useState(false);
 
   const items = [
     {
-      key: "header",
+      key: "header" as const,
       label: "Шапка (ФОТ, налоги, численность)",
       value: showHeader,
-      setter: setShowHeader,
     },
     {
-      key: "chart",
+      key: "chart" as const,
       label: "Схема организации",
       value: showChart,
-      setter: setShowChart,
     },
     {
-      key: "card",
+      key: "card" as const,
       label: "Карточка узла",
       value: showCard,
-      setter: setShowCard,
     },
   ];
 
@@ -77,7 +66,7 @@ export function FloatingWindowMenu() {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => item.setter(!item.value)}
+                onClick={() => set({ [item.key]: !item.value })}
                 className={cn(
                   "flex w-full items-center justify-between rounded-md px-3 py-2 text-sm",
                   "hover:bg-muted transition-colors cursor-pointer",
@@ -101,7 +90,9 @@ export function FloatingWindowMenu() {
               <div className="pt-2 border-t mt-2">
                 <button
                   type="button"
-                  onClick={() => showAll()}
+                  onClick={() =>
+                    set({ showHeader: true, showChart: true, showCard: true })
+                  }
                   className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors py-1"
                 >
                   Показать все окна
