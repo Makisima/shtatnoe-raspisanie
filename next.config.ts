@@ -4,12 +4,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   devIndicators: false,
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,  // ← ВКЛЮЧИТЬ ПРОВЕРКУ ТИПОВ
   },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  reactStrictMode: false,
+  reactStrictMode: true,
 };
 
 export default nextConfig;
