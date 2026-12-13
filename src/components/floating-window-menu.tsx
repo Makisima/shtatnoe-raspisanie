@@ -11,26 +11,16 @@ import {
 import { Check, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+type WindowKey = "showHeader" | "showChart" | "showCard";
+
 export function FloatingWindowMenu() {
-  const { showHeader, showChart, showCard, set } = useWindowStore();
+  const { showHeader, showChart, showCard, toggle, set } = useWindowStore();
   const [open, setOpen] = useState(false);
 
-  const items = [
-    {
-      key: "header" as const,
-      label: "Шапка (ФОТ, налоги, численность)",
-      value: showHeader,
-    },
-    {
-      key: "chart" as const,
-      label: "Схема организации",
-      value: showChart,
-    },
-    {
-      key: "card" as const,
-      label: "Карточка узла",
-      value: showCard,
-    },
+  const items: { key: WindowKey; label: string; value: boolean }[] = [
+    { key: "showHeader", label: "Шапка (ФОТ, налоги, численность)", value: showHeader },
+    { key: "showChart", label: "Схема организации", value: showChart },
+    { key: "showCard", label: "Карточка узла", value: showCard },
   ];
 
   const hiddenCount = items.filter((i) => !i.value).length;
@@ -66,7 +56,7 @@ export function FloatingWindowMenu() {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => set({ [item.key]: !item.value })}
+                onClick={() => toggle(item.key)}
                 className={cn(
                   "flex w-full items-center justify-between rounded-md px-3 py-2 text-sm",
                   "hover:bg-muted transition-colors cursor-pointer",
