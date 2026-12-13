@@ -1,5 +1,4 @@
 "use client";
-
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
@@ -9,6 +8,7 @@ import type {
   PositionOverride,
   SavedVariant,
   ViewMode,
+  EmployeeStatus,
 } from "./types";
 import { buildSeedNodes, buildSeedInteractions } from "./seed-data_A";
 import { makeId } from "./seed-data_A";
@@ -24,21 +24,12 @@ interface OrgState {
   interactions: Interaction[];
   selectedId: string | null;
   expandedIds: string[];
-
-  // Position overrides для схемы — теперь в store (сохраняются вместе с вариантом)
   positionOverrides: Record<string, PositionOverride>;
-  // Состояние свёрнутости узлов в схеме
-  collapsedIds: [],
+  collapsedIds: [];
   collapsedInChartIds: string[];
-
-  // Режим просмотра/редактирования
   viewMode: ViewMode;
-
-  // Цветовая схема
   currentThemeId: string;
   setTheme: (id: string) => void;
-
-  // Налоговые параметры (ставки и предельные базы) — редактируемые
   taxParams: TaxParams;
   setTaxParams: (patch: Partial<TaxParams>) => void;
   setTaxRate: (
@@ -47,26 +38,17 @@ interface OrgState {
     value: number,
   ) => void;
   resetTaxParams: () => void;
-
-  // Масштаб и позиция схемы (сохраняются в варианте)
   chartZoom: number;
   chartScrollLeft: number;
   chartScrollTop: number;
   setChartViewport: (zoom: number, scrollLeft: number, scrollTop: number) => void;
-
-  // Сохранённые варианты
   savedVariants: SavedVariant[];
   currentVariantId: string | null;
-  /** Признак того, что после загрузки варианта были несохранённые изменения */
   isDirty: boolean;
-
-  // actions: навигация
   selectNode: (id: string | null) => void;
   toggleExpand: (id: string) => void;
   expandAll: () => void;
   collapseAll: () => void;
-
-  // actions: узлы
   addDepartment: (parentId: string, name: string) => string | null;
   addPosition: (
     parentId: string,
@@ -83,7 +65,10 @@ interface OrgState {
     data: {
       name: string;
       rate: number;
-      status?: OrgNode["status"];
+      status?: EmployeeStatus;
+      position?: string;
+      salary?: number;
+      allowances?: number;
     },
   ) => string | null;
   /** Удалить сотрудника и создать на его месте вакансию (если ставка осталась) */
@@ -98,8 +83,6 @@ interface OrgState {
   removeNode: (id: string) => void;
   moveNode: (id: string, newParentId: string) => void;
   setNodeColor: (id: string, color: string | null) => void;
-
-  // actions: кастомные поля
   addCustomField: (nodeId: string, key: string, value: string) => void;
   updateCustomField: (
     nodeId: string,
@@ -107,8 +90,6 @@ interface OrgState {
     patch: Partial<CustomField>,
   ) => void;
   removeCustomField: (nodeId: string, fieldId: string) => void;
-
-  // actions: взаимодействия
   addInteraction: (
     fromId: string,
     toId: string,
@@ -116,27 +97,23 @@ interface OrgState {
     note?: string,
   ) => void;
   removeInteraction: (id: string) => void;
-
-  // actions: позиции карточек в схеме
   setPositionOverride: (nodeId: string, pos: PositionOverride) => void;
   resetPositions: () => void;
   setCollapsedInChart: (ids: string[]) => void;
   toggleCollapsedInChart: (id: string) => void;
-
-  // actions: режим просмотра
   setViewMode: (mode: ViewMode) => void;
-
-  // actions: варианты
   saveCurrentAsVariant: (name: string, description?: string) => string;
   updateVariant: (id: string) => void;
   loadVariant: (id: string) => void;
   deleteVariant: (id: string) => void;
   renameVariant: (id: string, name: string) => void;
-
-  // maintenance
   resetToSeed: () => void;
   load2025Seed: () => void;
-  importData: (data: { nodes: OrgNode[]; interactions: Interaction[] }) => void;
+  importData: (data: {
+    nodes: OrgNode[];
+    interactions: Interaction[];
+    taxParams?: TaxParams;
+  }) => void;
 }
 
 const initialNodes = buildSeedNodes();
@@ -146,8 +123,6 @@ const initialInteractions: Interaction[] = initialInteractionsData.map((i) => ({
   ...i,
 }));
 
-/** Помощник: вычислить стартовое состояние collapsedInChartIds —
- * сворачиваем все department-узлы с department-детьми, КРОМЕ прямых детей корня. */
 function computeInitialCollapsed(nodes: OrgNode[]): string[] {
   const root = nodes.find((n) => n.type === "company");
   if (!root) return [];
@@ -174,17 +149,12 @@ export const useOrgStore = create<OrgState>()(
       expandedIds: initialNodes
         .filter((n) => n.type === "company" || n.type === "department")
         .map((n) => n.id),
-
       positionOverrides: {},
       collapsedIds: [],
       collapsedInChartIds: computeInitialCollapsed(initialNodes),
-
       viewMode: "edit",
-
       currentThemeId: DEFAULT_THEME_ID,
       setTheme: (id) => set({ currentThemeId: id, isDirty: true }),
-
-      // Налоговые параметры — редактируемые пользователем
       taxParams: DEFAULT_TAX_PARAMS,
       setTaxParams: (patch) =>
         set((s) => ({
@@ -201,7 +171,6 @@ export const useOrgStore = create<OrgState>()(
         })),
       resetTaxParams: () =>
         set({ taxParams: DEFAULT_TAX_PARAMS, isDirty: true }),
-
       chartZoom: 1,
       chartScrollLeft: 0,
       chartScrollTop: 0,
@@ -212,16 +181,14 @@ export const useOrgStore = create<OrgState>()(
           chartScrollTop: scrollTop,
           isDirty: true,
         }),
-
       savedVariants: (() => {
-        // Предустановленные варианты: 2023 и 2025
         const variants: SavedVariant[] = [];
-        // Вариант 2023
         const nodes2023 = initialNodes;
         variants.push({
           id: "preset_2023",
           name: "Штатное расписание 2023",
-          description: "Штатная расстановка на 31.12.2023 (212 сотрудников, 200.73 ставок)",
+          description:
+            "Штатная расстановка на 31.12.2023 (212 сотрудников, 200.73 ставок)",
           savedAt: "2023-12-31T00:00:00.000Z",
           nodes: nodes2023,
           interactions: initialInteractions,
@@ -234,12 +201,12 @@ export const useOrgStore = create<OrgState>()(
           chartScrollTop: 0,
           taxParams: DEFAULT_TAX_PARAMS,
         });
-        // Вариант 2025
         const nodes2025 = build2025SeedNodes();
         variants.push({
           id: "preset_2025",
           name: "Штатное расписание 2025",
-          description: "Штатная расстановка на 31.12.2025 (128 сотрудников, 123 ставки)",
+          description:
+            "Штатная расстановка на 31.12.2025 (128 сотрудников, 123 ставки)",
           savedAt: "2025-12-31T00:00:00.000Z",
           nodes: nodes2025,
           interactions: [],
@@ -256,25 +223,20 @@ export const useOrgStore = create<OrgState>()(
       })(),
       currentVariantId: "preset_2023",
       isDirty: false,
-
       selectNode: (id) => set({ selectedId: id }),
-
       toggleExpand: (id) =>
         set((s) => ({
           expandedIds: s.expandedIds.includes(id)
             ? s.expandedIds.filter((x) => x !== id)
             : [...s.expandedIds, id],
         })),
-
       expandAll: () =>
         set((s) => ({
           expandedIds: s.nodes
             .filter((n) => n.type !== "employee")
             .map((n) => n.id),
         })),
-
       collapseAll: () => set({ expandedIds: [] }),
-
       addDepartment: (parentId, name) => {
         if (get().viewMode === "view") return null;
         const trimmed = name.trim();
@@ -297,7 +259,6 @@ export const useOrgStore = create<OrgState>()(
         }));
         return id;
       },
-
       addPosition: (parentId, data) => {
         if (get().viewMode === "view") return null;
         if (!data.name.trim()) return null;
@@ -320,7 +281,6 @@ export const useOrgStore = create<OrgState>()(
           selectedId: id,
           isDirty: true,
         }));
-        // Если плановая ставка > 0 и нет сотрудников — создаём вакансию
         if (node.plannedRate && node.plannedRate > 0) {
           const vacancyId = makeId("vac");
           const vacancy: OrgNode = {
@@ -336,7 +296,6 @@ export const useOrgStore = create<OrgState>()(
         }
         return id;
       },
-
       updatePosition: (id, patch) => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -346,7 +305,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }));
       },
-
       addEmployee: (parentId, data) => {
         if (get().viewMode === "view") return null;
         if (!data.name.trim()) return null;
@@ -360,12 +318,10 @@ export const useOrgStore = create<OrgState>()(
           status: data.status ?? "active",
           customFields: [],
         };
-        // При добавлении сотрудника — уменьшаем ставку вакансии (или удаляем её)
         set((s) => {
           const siblings = s.nodes.filter(
             (n) => n.parentId === parentId && n.type === "employee",
           );
-          // Ищем вакансию с подходящей ставкой
           const vacancy = siblings.find(
             (n) => n.isVacancy && (n.rate ?? 0) >= (node.rate ?? 0),
           );
@@ -377,7 +333,6 @@ export const useOrgStore = create<OrgState>()(
                 n.id === vacancy.id ? { ...n, rate: newVacancyRate } : n,
               );
             } else {
-              // Ставка полностью занята — удаляем вакансию
               newNodes = newNodes.filter((n) => n.id !== vacancy.id);
             }
           }
@@ -392,13 +347,11 @@ export const useOrgStore = create<OrgState>()(
         });
         return id;
       },
-
       removeEmployeeToVacancy: (employeeId) => {
         if (get().viewMode === "view") return;
         set((s) => {
           const emp = s.nodes.find((n) => n.id === employeeId);
           if (!emp || emp.type !== "employee") return s;
-          // Создаём вакансию с освобождённой ставкой
           const vacancyId = makeId("vac");
           const vacancy: OrgNode = {
             id: vacancyId,
@@ -409,7 +362,6 @@ export const useOrgStore = create<OrgState>()(
             status: "vacant",
             isVacancy: true,
           };
-          // Объединяем с существующей вакансией, если есть
           const existingVacancy = s.nodes.find(
             (n) =>
               n.parentId === emp.parentId &&
@@ -438,7 +390,6 @@ export const useOrgStore = create<OrgState>()(
           };
         });
       },
-
       fillVacancy: (vacancyId, data) => {
         if (get().viewMode === "view") return;
         set((s) => {
@@ -456,14 +407,12 @@ export const useOrgStore = create<OrgState>()(
           };
           let newNodes: OrgNode[];
           if (remainingRate > 0.001) {
-            // Оставляем вакансию с остатком ставки
             newNodes = [
               ...s.nodes.filter((n) => n.id !== vacancyId),
               { ...vac, rate: remainingRate },
               employeeNode,
             ];
           } else {
-            // Вакансия полностью заполнена
             newNodes = [
               ...s.nodes.filter((n) => n.id !== vacancyId),
               employeeNode,
@@ -476,7 +425,6 @@ export const useOrgStore = create<OrgState>()(
           };
         });
       },
-
       updateEmployee: (id, patch) => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -486,7 +434,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }));
       },
-
       updateDepartment: (id, patch) => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -498,7 +445,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }));
       },
-
       removeNode: (id) => {
         if (get().viewMode === "view") return;
         set((s) => {
@@ -508,7 +454,6 @@ export const useOrgStore = create<OrgState>()(
           const newInteractions = s.interactions.filter(
             (i) => i.fromId !== id && i.toId !== id,
           );
-          // Чистим positionOverrides и collapsedInChartIds от удалённых id
           const removedIds = new Set(
             s.nodes.filter((n) => !newNodes.includes(n)).map((n) => n.id),
           );
@@ -534,7 +479,6 @@ export const useOrgStore = create<OrgState>()(
           };
         });
       },
-
       moveNode: (id, newParentId) => {
         if (get().viewMode === "view") return;
         set((s) => {
@@ -564,7 +508,6 @@ export const useOrgStore = create<OrgState>()(
           };
         });
       },
-
       setNodeColor: (id, color) => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -576,7 +519,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }));
       },
-
       addCustomField: (nodeId, key, value) => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -594,7 +536,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }));
       },
-
       updateCustomField: (nodeId, fieldId, patch) => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -611,7 +552,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }));
       },
-
       removeCustomField: (nodeId, fieldId) => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -628,7 +568,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }));
       },
-
       addInteraction: (fromId, toId, kind, note) => {
         if (get().viewMode === "view") return;
         set((s) => {
@@ -647,7 +586,6 @@ export const useOrgStore = create<OrgState>()(
           return { interactions: [...s.interactions, interaction], isDirty: true };
         });
       },
-
       removeInteraction: (id) => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -655,7 +593,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }));
       },
-
       setPositionOverride: (nodeId, pos) => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -663,7 +600,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }));
       },
-
       resetPositions: () => {
         if (get().viewMode === "view") return;
         set((s) => ({
@@ -671,20 +607,14 @@ export const useOrgStore = create<OrgState>()(
           isDirty: s.isDirty || Object.keys(s.positionOverrides).length > 0,
         }));
       },
-
-      setCollapsedInChart: (ids) =>
-        set({ collapsedInChartIds: ids }),
-
+      setCollapsedInChart: (ids) => set({ collapsedInChartIds: ids }),
       toggleCollapsedInChart: (id) =>
         set((s) => ({
           collapsedInChartIds: s.collapsedInChartIds.includes(id)
             ? s.collapsedInChartIds.filter((x) => x !== id)
             : [...s.collapsedInChartIds, id],
         })),
-
       setViewMode: (mode) => set({ viewMode: mode }),
-
-      // === ВАРИАНТЫ ===
       saveCurrentAsVariant: (name, description) => {
         const s = get();
         const id = makeId("variant");
@@ -711,7 +641,6 @@ export const useOrgStore = create<OrgState>()(
         }));
         return id;
       },
-
       updateVariant: (id) => {
         const s = get();
         set((st) => ({
@@ -737,7 +666,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: false,
         }));
       },
-
       loadVariant: (id) => {
         const variant = get().savedVariants.find((v) => v.id === id);
         if (!variant) return;
@@ -763,21 +691,18 @@ export const useOrgStore = create<OrgState>()(
           isDirty: false,
         });
       },
-
       deleteVariant: (id) =>
         set((s) => ({
           savedVariants: s.savedVariants.filter((v) => v.id !== id),
           currentVariantId:
             s.currentVariantId === id ? null : s.currentVariantId,
         })),
-
       renameVariant: (id, name) =>
         set((s) => ({
           savedVariants: s.savedVariants.map((v) =>
             v.id === id ? { ...v, name: name.trim() || v.name } : v,
           ),
         })),
-
       load2025Seed: () => {
         const freshNodes = build2025SeedNodes();
         set({
@@ -799,7 +724,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         });
       },
-
       resetToSeed: () => {
         const freshNodes = buildSeedNodes();
         set({
@@ -824,7 +748,6 @@ export const useOrgStore = create<OrgState>()(
           isDirty: false,
         });
       },
-
       importData: (data) => {
         const freshNodes = data.nodes;
         set({
@@ -855,16 +778,10 @@ export const useOrgStore = create<OrgState>()(
         if (!state || !Array.isArray(state.nodes)) {
           return persistedState as OrgState;
         }
-
-        // Версия 5: добавляем предустановленные варианты, если их нет
         if (version < 5) {
           const savedVariants = state.savedVariants ?? [];
-          const has2023 = savedVariants.some(
-            (v) => v.id === "preset_2023",
-          );
-          const has2025 = savedVariants.some(
-            (v) => v.id === "preset_2025",
-          );
+          const has2023 = savedVariants.some((v) => v.id === "preset_2023");
+          const has2025 = savedVariants.some((v) => v.id === "preset_2025");
           if (!has2023 || !has2025) {
             const newVariants = [...savedVariants];
             if (!has2023) {
@@ -911,16 +828,11 @@ export const useOrgStore = create<OrgState>()(
             (state as OrgState).savedVariants = newVariants;
           }
         }
-
-        // Если уже есть position-узлы версии 4+ — миграция структуры не нужна
         const hasPositions = state.nodes.some((n) => n.type === "position");
         if (hasPositions && version >= 4) {
           return state as OrgState;
         }
-        // Если есть position-узлы, но версия < 4 — обновим оклады из Т-3
         if (hasPositions) {
-          // Обновляем salary для position-узлов из реальных данных Т-3
-          // (нужно, т.к. в версии 3 оклады были придуманные)
           const updatedNodes = state.nodes.map((n) => {
             if (n.type === "position" && n.parentId) {
               const dept = state.nodes!.find((d) => d.id === n.parentId);
@@ -935,31 +847,24 @@ export const useOrgStore = create<OrgState>()(
           });
           return { ...state, nodes: updatedNodes } as OrgState;
         }
-
-        // Миграция: для каждого employee с полем `position` и parentId === department,
-        // создаём position-узел и перемещаем employee под него
         const oldNodes = state.nodes as OrgNode[];
         const newNodes: OrgNode[] = [];
-        // Map: departmentId + positionName → positionId
         const positionMap = new Map<string, string>();
-
-        // Сначала копируем все не-employee узлы
         for (const n of oldNodes) {
           if (n.type !== "employee") {
             newNodes.push(n);
           }
         }
-
-        // Затем обрабатываем employees
         for (const emp of oldNodes) {
           if (emp.type !== "employee") continue;
-          // Проверяем, есть ли у сотрудника поле `position` (старый формат)
-          // и его родитель — department или company (не position)
           const parent = newNodes.find((n) => n.id === emp.parentId);
-          const oldPositionName = (emp as OrgNode & { position?: string }).position;
-
-          if (oldPositionName && parent && (parent.type === "department" || parent.type === "company")) {
-            // Старый формат → создаём position-узел
+          const oldPositionName = (emp as OrgNode & { position?: string })
+            .position;
+          if (
+            oldPositionName &&
+            parent &&
+            (parent.type === "department" || parent.type === "company")
+          ) {
             const mapKey = `${emp.parentId}|${oldPositionName}`;
             let positionId = positionMap.get(mapKey);
             if (!positionId) {
@@ -971,14 +876,13 @@ export const useOrgStore = create<OrgState>()(
                 type: "position",
                 name: oldPositionName,
                 parentId: emp.parentId,
-                plannedRate: 0, // будет вычислен ниже
+                plannedRate: 0,
                 salary,
                 allowances,
                 collapsed: false,
               });
               positionMap.set(mapKey, positionId);
             }
-            // Добавляем employee под position
             newNodes.push({
               id: emp.id,
               type: "employee",
@@ -992,24 +896,22 @@ export const useOrgStore = create<OrgState>()(
               collapsed: emp.collapsed,
             });
           } else if (parent && parent.type === "position") {
-            // Уже новая структура — просто копируем
             newNodes.push(emp);
           } else {
-            // Неизвестный формат — копируем как есть
             newNodes.push(emp);
           }
         }
-
-        // Вычисляем plannedRate для position как сумму ставок employees
         for (const pos of newNodes) {
           if (pos.type === "position") {
             const empChildren = newNodes.filter(
               (n) => n.parentId === pos.id && n.type === "employee",
             );
-            pos.plannedRate = empChildren.reduce((sum, e) => sum + (e.rate ?? 0), 0);
+            pos.plannedRate = empChildren.reduce(
+              (sum, e) => sum + (e.rate ?? 0),
+              0,
+            );
           }
         }
-
         return {
           ...state,
           nodes: newNodes,
@@ -1019,7 +921,6 @@ export const useOrgStore = create<OrgState>()(
   ),
 );
 
-/** Экспортировать данные в JSON */
 export function exportOrgData(): string {
   const state = useOrgStore.getState();
   return JSON.stringify(

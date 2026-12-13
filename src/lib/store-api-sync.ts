@@ -1,16 +1,12 @@
 "use client";
-
 /**
  * store-api-sync.ts — синхронизация Zustand store с серверным API.
- *
  * Принцип:
- * 1. syncFromServer() — загружает данные из /api/org/tree → заполняет store
- * 2. syncToServer*() — обёртки для мутаций: обновляют store + отправляют на сервер
- *
+ * syncFromServer() — загружает данные из /api/org/tree → заполняет store
+ * syncToServer*() — обёртки для мутаций: обновляют store + отправляют на сервер
  * Store остаётся единственным источником правды для UI (как в shtatka).
  * Сервер используется для персистентности и multi-user синхронизации.
  */
-
 import { useOrgStore } from "./store";
 import type { OrgNode, TaxParams, Interaction } from "./types";
 
@@ -23,13 +19,10 @@ export async function syncFromServer(): Promise<void> {
       return;
     }
     const data = await res.json();
-
     // Нормализация: сервер может вернуть tree или nodes
     const rawNodes = data.nodes || data.tree || [];
-
     // Flatten вложенного дерева в плоский массив (сервер возвращает nested)
     const flatNodes = flattenTree(rawNodes);
-
     const taxParams = data.taxParams;
     const interactions = data.interactions || [];
 
@@ -39,7 +32,6 @@ export async function syncFromServer(): Promise<void> {
       taxParams: taxParams || useOrgStore.getState().taxParams,
       interactions,
     });
-
     console.log(
       `[sync] Загружено с сервера: ${flatNodes.length} узлов, ${interactions.length} связей`
     );
@@ -116,14 +108,12 @@ export async function syncTaxParams(params: TaxParams): Promise<void> {
 // ─────────────────────────────────────────────────────────────────────────────
 // Патчим store методы — добавляем API-синхронизацию
 // ─────────────────────────────────────────────────────────────────────────────
-
 /**
  * Инициализация: оборачивает методы store API-вызовами.
  * Вызывается один раз при загрузке приложения (в Providers).
  */
 export function initStoreApiSync(): void {
   const store = useOrgStore.getState();
-
   // Сохраняем оригинальные методы
   const orig = {
     addDepartment: store.addDepartment,
@@ -144,15 +134,14 @@ export function initStoreApiSync(): void {
     addDepartment: (parentId, name) => {
       const id = orig.addDepartment(parentId, name);
       if (id) {
-        apiCreateNode({ id, type: "department", parentId, name });
+        void apiCreateNode({ id, type: "department", parentId, name });
       }
       return id;
     },
-
     addPosition: (parentId, data) => {
       const id = orig.addPosition(parentId, data);
       if (id) {
-        apiCreateNode({
+        void apiCreateNode({
           id,
           type: "position",
           parentId,
@@ -164,11 +153,10 @@ export function initStoreApiSync(): void {
       }
       return id;
     },
-
     addEmployee: (parentId, data) => {
       const id = orig.addEmployee(parentId, data);
       if (id) {
-        apiCreateNode({
+        void apiCreateNode({
           id,
           type: "employee",
           parentId,
@@ -178,57 +166,49 @@ export function initStoreApiSync(): void {
       }
       return id;
     },
-
     updatePosition: (id, patch) => {
       orig.updatePosition(id, patch);
-      apiUpdateNode(id, patch);
+      void apiUpdateNode(id, patch);
     },
-
     updateEmployee: (id, patch) => {
       orig.updateEmployee(id, patch);
-      apiUpdateNode(id, patch);
+      void apiUpdateNode(id, patch);
     },
-
     updateDepartment: (id, patch) => {
       orig.updateDepartment(id, patch);
-      apiUpdateNode(id, patch);
+      void apiUpdateNode(id, patch);
     },
-
     removeNode: (id) => {
       orig.removeNode(id);
-      apiDeleteNode(id);
+      void apiDeleteNode(id);
     },
-
     setNodeColor: (id, color) => {
       orig.setNodeColor(id, color);
-      apiUpdateNode(id, { color });
+      // ИСПРАВЛЕНО: используем undefined вместо null, чтобы избежать TS2322
+      void apiUpdateNode(id, { color: color ?? undefined });
     },
-
     removeEmployeeToVacancy: (employeeId) => {
       orig.removeEmployeeToVacancy(employeeId);
-      apiUpdateNode(employeeId, {
+      void apiUpdateNode(employeeId, {
         name: "Вакансия",
         isVacancy: true,
         status: "vacant",
       });
     },
-
     fillVacancy: (vacancyId, data) => {
       orig.fillVacancy(vacancyId, data);
-      apiUpdateNode(vacancyId, {
+      void apiUpdateNode(vacancyId, {
         name: data.name,
         rate: data.rate,
         isVacancy: false,
         status: "active",
       });
     },
-
     setTaxParams: (patch) => {
       orig.setTaxParams(patch);
       const newParams = useOrgStore.getState().taxParams;
-      syncTaxParams(newParams);
+      void syncTaxParams(newParams);
     },
   });
-
   console.log("[sync] Store API sync инициализирован");
 }

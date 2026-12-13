@@ -167,14 +167,14 @@ export function SettingsDialog({ open, onOpenChange }: Props) {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => useWindowStore.getState().setAll({ showHeader: true, showChart: true, showCard: true })}
+                onClick={() => useWindowStore.getState().set({ showHeader: true, showChart: true, showCard: true })}
               >
                 Показать все
               </Button>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => useWindowStore.getState().setAll({ showHeader: false, showChart: true, showCard: false })}
+                onClick={() => useWindowStore.getState().set({ showHeader: false, showChart: true, showCard: false })}
               >
                 Только схема
               </Button>

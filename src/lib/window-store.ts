@@ -7,7 +7,7 @@ interface WindowState {
   showChart: boolean;
   showCard: boolean;
   toggle: (key: "showHeader" | "showChart" | "showCard") => void;
-  setAll: (patch: Partial<Pick<WindowState, "showHeader" | "showChart" | "showCard">>) => void;
+  set: (patch: Partial<Pick<WindowState, "showHeader" | "showChart" | "showCard">>) => void;
 }
 
 export const useWindowStore = create<WindowState>()(
@@ -17,7 +17,7 @@ export const useWindowStore = create<WindowState>()(
       showChart: true,
       showCard: true,
       toggle: (key) => set((s) => ({ [key]: !s[key] })),
-      setAll: (patch) => set(patch),
+      set: (patch) => set(patch),
     }),
     { name: "window-visibility-store" }
   )

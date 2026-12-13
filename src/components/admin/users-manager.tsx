@@ -1,7 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { useUsers, useCreateUser, useUpdateUser, useDeleteUser, useSeed } from '@/lib/api-hooks'
+import {
+  useUsers,
+  useCreateUser,
+  useUpdateUser,
+  useDeleteUser,
+  useSeed,
+  type UserDTO,
+} from '@/lib/api-hooks'
 import type { UserRole } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -46,7 +53,7 @@ export function UsersManager() {
   const seed = useSeed()
 
   const [createOpen, setCreateOpen] = useState(false)
-  const [pwdResetFor, setPwdResetFor] = useState<(typeof users)[number] | null>(null)
+  const [pwdResetFor, setPwdResetFor] = useState<UserDTO | null>(null)
 
   if (isLoading) {
     return <Skeleton className="h-48 w-full" />
@@ -127,9 +134,13 @@ export function UsersManager() {
                 </TableCell>
                 <TableCell>
                   {u.isActive ? (
-                    <Badge variant="secondary" className="bg-emerald-100 text-emerald-800">Активен</Badge>
+                    <Badge variant="secondary" className="bg-emerald-100 text-emerald-800">
+                      Активен
+                    </Badge>
                   ) : (
-                    <Badge variant="secondary" className="bg-slate-200 text-slate-700">Заблокирован</Badge>
+                    <Badge variant="secondary" className="bg-slate-200 text-slate-700">
+                      Заблокирован
+                    </Badge>
                   )}
                 </TableCell>
                 <TableCell className="text-right">
@@ -148,7 +159,9 @@ export function UsersManager() {
                       size="icon"
                       className="h-8 w-8"
                       title={u.isActive ? 'Заблокировать' : 'Активировать'}
-                      onClick={() => updateUser.mutate({ id: u.id, isActive: !u.isActive })}
+                      onClick={() =>
+                        updateUser.mutate({ id: u.id, isActive: !u.isActive })
+                      }
                     >
                       <Power className="w-4 h-4" />
                     </Button>

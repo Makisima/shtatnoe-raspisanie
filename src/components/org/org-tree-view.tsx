@@ -206,7 +206,7 @@ export function OrgTreeView() {
     )
   }
 
-  const tree = data?.tree ?? []
+  const tree = data?.nodes ?? []
 
   if (tree.length === 0) {
     return (

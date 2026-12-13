@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Loader2 } from 'lucide-react'
 import { useCreateNode, useUpdateNode } from '@/lib/api-hooks'
-import type { OrgNodeData, NodeType } from '@/lib/types'
+import type { OrgNodeData, NodeType, EmployeeStatus } from '@/lib/types'
 
 interface Props {
   mode: 'create' | 'edit'
@@ -38,15 +38,16 @@ export function NodeEditor({ mode, node, parentNode, defaultType, onClose }: Pro
 
   const type: NodeType = mode === 'create' ? (defaultType ?? 'department') : node!.type
 
+  // Явно указываем тип status при инициализации
   const [form, setForm] = useState({
     name: node?.name ?? '',
     shortDescription: node?.shortDescription ?? '',
     fullCharter: node?.fullCharter ?? '',
-    plannedRate: node?.plannedRate ?? '',
-    salary: node?.salary ?? '',
-    rate: node?.rate ?? '',
+    plannedRate: node?.plannedRate !== undefined ? String(node.plannedRate) : '',
+    salary: node?.salary !== undefined ? String(node.salary) : '',
+    rate: node?.rate !== undefined ? String(node.rate) : '',
     isVacancy: node?.isVacancy ?? false,
-    status: node?.status ?? 'active',
+    status: (node?.status ?? 'active') as EmployeeStatus,
   })
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
@@ -65,7 +66,7 @@ export function NodeEditor({ mode, node, parentNode, defaultType, onClose }: Pro
         salary: form.salary !== '' ? Number(form.salary) : undefined,
         rate: form.rate !== '' ? Number(form.rate) : undefined,
         isVacancy: form.isVacancy,
-        status: form.status as any,
+        status: form.status, // Тип уже правильный, 'as' не нужен
       })
     } else if (node) {
       await updateNode.mutateAsync({
@@ -73,18 +74,17 @@ export function NodeEditor({ mode, node, parentNode, defaultType, onClose }: Pro
         name: form.name,
         shortDescription: form.shortDescription || undefined,
         fullCharter: form.fullCharter || undefined,
-        plannedRate: form.plannedRate !== '' ? Number(form.plannedRate) : null,
-        salary: form.salary !== '' ? Number(form.salary) : null,
-        rate: form.rate !== '' ? Number(form.rate) : null,
+        plannedRate: form.plannedRate !== '' ? Number(form.plannedRate) : undefined,
+        salary: form.salary !== '' ? Number(form.salary) : undefined,
+        rate: form.rate !== '' ? Number(form.rate) : undefined,
         isVacancy: form.isVacancy,
-        status: form.status as any,
+        status: form.status, // Тип уже правильный, 'as' не нужен
       })
     }
     onClose()
   }
 
   const loading = createNode.isPending || updateNode.isPending
-
   const isPosition = type === 'position'
   const isEmployee = type === 'employee'
 
@@ -152,7 +152,7 @@ export function NodeEditor({ mode, node, parentNode, defaultType, onClose }: Pro
                   type="number"
                   step="0.5"
                   value={form.plannedRate}
-                  onChange={(e) => set('plannedRate', e.target.value as any)}
+                  onChange={(e) => set('plannedRate', e.target.value)}
                   placeholder="1"
                 />
               </div>
@@ -162,7 +162,7 @@ export function NodeEditor({ mode, node, parentNode, defaultType, onClose }: Pro
                   id="salary"
                   type="number"
                   value={form.salary}
-                  onChange={(e) => set('salary', e.target.value as any)}
+                  onChange={(e) => set('salary', e.target.value)}
                   placeholder="50000"
                 />
               </div>
@@ -179,7 +179,7 @@ export function NodeEditor({ mode, node, parentNode, defaultType, onClose }: Pro
                     type="number"
                     step="0.5"
                     value={form.rate}
-                    onChange={(e) => set('rate', e.target.value as any)}
+                    onChange={(e) => set('rate', e.target.value)}
                     placeholder="1"
                     disabled={form.isVacancy}
                   />
@@ -189,7 +189,8 @@ export function NodeEditor({ mode, node, parentNode, defaultType, onClose }: Pro
                   <Input
                     id="status"
                     value={form.status}
-                    onChange={(e) => set('status', e.target.value)}
+                    // 👇 ВОТ ЗДЕСЬ БЫЛА ОШИБКА: добавлено 'as EmployeeStatus'
+                    onChange={(e) => set('status', e.target.value as EmployeeStatus)}
                     placeholder="active / vacant / maternity"
                   />
                 </div>
