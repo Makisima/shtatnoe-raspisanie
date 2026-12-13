@@ -51,8 +51,13 @@ export interface OrgNode {
   /** Произвольные пользовательские поля */
   customFields?: CustomField[];
   /** Иконка/цвет для узла (опционально) */
+  /** Для employee: название должности (для UI-совместимости) */
+  position?: string;
+  /** Иконка/цвет для узла (опционально) */
   color?: string;
   collapsed?: boolean;
+  /** Дочерние узлы (для nested-представления) */
+  children?: OrgNode[];
 }
 
 export type EmployeeStatus =
@@ -96,6 +101,8 @@ export interface SavedVariant {
   interactions: Interaction[];
   positionOverrides: Record<string, PositionOverride>;
   collapsedIds: string[];
+  /** Свёрнутые узлы в графической схеме */
+  collapsedInChartIds?: string[];
   /** Id цветовой схемы (см. PRESET_THEMES) */
   themeId: string;
   /** Масштаб схемы и позиция прокрутки на момент сохранения */

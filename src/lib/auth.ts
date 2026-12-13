@@ -37,7 +37,7 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user }: { token: any; user: any }) {
       if (user) {
         // Кастомные поля — используем строковые ключи во избежание коллизий
         // со встроенными полями NextAuth JWT (name/email/picture/sub/...)
@@ -46,7 +46,7 @@ export const authOptions: NextAuthOptions = {
       }
       return token
     },
-    async session({ session, token }) {
+    async session({ session, token }: { session: any; token: any }) {
       // Передаём userId и role из JWT в session.user
       if (session.user) {
         const u = session.user as Record<string, unknown>

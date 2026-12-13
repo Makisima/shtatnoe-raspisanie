@@ -62,6 +62,7 @@ export async function POST(req: Request) {
   const snapshot: OrgTreeSnapshot = body.payload ?? {
     nodes: await getTree(),
     taxParams: await getTaxParams(),
+    interactions: [],
   }
 
   const variant = await db.variant.create({

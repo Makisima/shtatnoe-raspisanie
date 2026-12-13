@@ -46,7 +46,6 @@ interface Props {
   node: OrgNode;
 }
 
-import type { OrgNode } from "@/lib/types";
 
 export function PositionCard({ node }: Props) {
   const nodes = useOrgStore((s) => s.nodes);
