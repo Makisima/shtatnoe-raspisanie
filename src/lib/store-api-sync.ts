@@ -1,12 +1,25 @@
 "use client";
+
 /**
  * store-api-sync.ts — синхронизация Zustand store с серверным API.
+ *
  * Принцип:
- * syncFromServer() — загружает данные из /api/org/tree → заполняет store
- * syncToServer*() — обёртки для мутаций: обновляют store + отправляют на сервер
+ * 1. syncFromServer() — загружает данные из /api/org/tree → заполняет store
+ * 2. initStoreApiSync() — оборачивает мутации store: сначала меняется store
+ *    (UI реагирует мгновенно), затем изменение уходит на сервер.
+ *
  * Store остаётся единственным источником правды для UI (как в shtatka).
  * Сервер используется для персистентности и multi-user синхронизации.
+ *
+ * Перемещение узлов (moveNode) сохраняется через
+ * PUT /api/org/nodes/[id] с полем parentId.
+ *
+ * Функциональные связи (addInteraction/removeInteraction) сохраняются
+ * через /api/interactions (см. пакет optional-interactions).
+ * Если этот эндпоинт ещё не развёрнут — вызовы тихо игнорируются,
+ * связи продолжают работать в рамках локального браузера.
  */
+
 import { useOrgStore } from "./store";
 import type { OrgNode, TaxParams, Interaction } from "./types";
 
@@ -19,10 +32,13 @@ export async function syncFromServer(): Promise<void> {
       return;
     }
     const data = await res.json();
+
     // Нормализация: сервер может вернуть tree или nodes
     const rawNodes = data.nodes || data.tree || [];
+
     // Flatten вложенного дерева в плоский массив (сервер возвращает nested)
     const flatNodes = flattenTree(rawNodes);
+
     const taxParams = data.taxParams;
     const interactions = data.interactions || [];
 
@@ -32,6 +48,7 @@ export async function syncFromServer(): Promise<void> {
       taxParams: taxParams || useOrgStore.getState().taxParams,
       interactions,
     });
+
     console.log(
       `[sync] Загружено с сервера: ${flatNodes.length} узлов, ${interactions.length} связей`
     );
@@ -92,6 +109,34 @@ async function apiDeleteNode(id: string): Promise<void> {
   }
 }
 
+/** Создать связь на сервере (эндпоинт из пакета optional-interactions) */
+async function apiCreateInteraction(interaction: Interaction): Promise<void> {
+  try {
+    const res = await fetch("/api/interactions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(interaction),
+    });
+    if (!res.ok && res.status !== 404) {
+      console.warn("[sync] /api/interactions POST →", res.status);
+    }
+  } catch (err) {
+    console.warn("[sync] Ошибка создания связи (эндпоинт недоступен):", err);
+  }
+}
+
+/** Удалить связь на сервере (эндпоинт из пакета optional-interactions) */
+async function apiDeleteInteraction(id: string): Promise<void> {
+  try {
+    const res = await fetch(`/api/interactions/${id}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) {
+      console.warn("[sync] /api/interactions DELETE →", res.status);
+    }
+  } catch (err) {
+    console.warn("[sync] Ошибка удаления связи (эндпоинт недоступен):", err);
+  }
+}
+
 /** Сохранить налоговые настройки на сервере */
 export async function syncTaxParams(params: TaxParams): Promise<void> {
   try {
@@ -108,12 +153,14 @@ export async function syncTaxParams(params: TaxParams): Promise<void> {
 // ─────────────────────────────────────────────────────────────────────────────
 // Патчим store методы — добавляем API-синхронизацию
 // ─────────────────────────────────────────────────────────────────────────────
+
 /**
  * Инициализация: оборачивает методы store API-вызовами.
  * Вызывается один раз при загрузке приложения (в Providers).
  */
 export function initStoreApiSync(): void {
   const store = useOrgStore.getState();
+
   // Сохраняем оригинальные методы
   const orig = {
     addDepartment: store.addDepartment,
@@ -123,9 +170,15 @@ export function initStoreApiSync(): void {
     updateEmployee: store.updateEmployee,
     updateDepartment: store.updateDepartment,
     removeNode: store.removeNode,
+    moveNode: store.moveNode,
     setNodeColor: store.setNodeColor,
+    addCustomField: store.addCustomField,
+    updateCustomField: store.updateCustomField,
+    removeCustomField: store.removeCustomField,
     removeEmployeeToVacancy: store.removeEmployeeToVacancy,
     fillVacancy: store.fillVacancy,
+    addInteraction: store.addInteraction,
+    removeInteraction: store.removeInteraction,
     setTaxParams: store.setTaxParams,
   };
 
@@ -134,14 +187,15 @@ export function initStoreApiSync(): void {
     addDepartment: (parentId, name) => {
       const id = orig.addDepartment(parentId, name);
       if (id) {
-        void apiCreateNode({ id, type: "department", parentId, name });
+        apiCreateNode({ id, type: "department", parentId, name });
       }
       return id;
     },
+
     addPosition: (parentId, data) => {
       const id = orig.addPosition(parentId, data);
       if (id) {
-        void apiCreateNode({
+        apiCreateNode({
           id,
           type: "position",
           parentId,
@@ -153,10 +207,11 @@ export function initStoreApiSync(): void {
       }
       return id;
     },
+
     addEmployee: (parentId, data) => {
       const id = orig.addEmployee(parentId, data);
       if (id) {
-        void apiCreateNode({
+        apiCreateNode({
           id,
           type: "employee",
           parentId,
@@ -166,49 +221,117 @@ export function initStoreApiSync(): void {
       }
       return id;
     },
+
     updatePosition: (id, patch) => {
       orig.updatePosition(id, patch);
-      void apiUpdateNode(id, patch);
+      apiUpdateNode(id, patch);
     },
+
     updateEmployee: (id, patch) => {
       orig.updateEmployee(id, patch);
-      void apiUpdateNode(id, patch);
+      apiUpdateNode(id, patch);
     },
+
     updateDepartment: (id, patch) => {
       orig.updateDepartment(id, patch);
-      void apiUpdateNode(id, patch);
+      apiUpdateNode(id, patch);
     },
+
     removeNode: (id) => {
       orig.removeNode(id);
-      void apiDeleteNode(id);
+      apiDeleteNode(id);
     },
+
+    /**
+     * Перемещение узла под другого родителя.
+     * Store сам валидирует (циклы, иерархия типов) — на сервер уходит
+     * только реально применённое перемещение (PUT с parentId).
+     */
+    moveNode: (id, newParentId) => {
+      orig.moveNode(id, newParentId);
+      const moved = useOrgStore
+        .getState()
+        .nodes.find((n) => n.id === id);
+      if (moved && moved.parentId === newParentId) {
+        apiUpdateNode(id, { parentId: newParentId });
+      }
+    },
+
     setNodeColor: (id, color) => {
       orig.setNodeColor(id, color);
-      // ИСПРАВЛЕНО: используем undefined вместо null, чтобы избежать TS2322
-      void apiUpdateNode(id, { color: color ?? undefined });
+      // color: null в store = «цвет не задан» — на сервере поле просто очищается
+      apiUpdateNode(id, { color: color ?? undefined });
     },
+
+    // Пользовательские поля: после каждой мутации отправляем на сервер
+    // весь актуальный массив customFields (PUT сериализует его в JSON-строку).
+    addCustomField: (nodeId, key, value) => {
+      orig.addCustomField(nodeId, key, value);
+      const node = useOrgStore.getState().nodes.find((n) => n.id === nodeId);
+      if (node) {
+        apiUpdateNode(nodeId, { customFields: node.customFields ?? [] });
+      }
+    },
+
+    updateCustomField: (nodeId, fieldId, patch) => {
+      orig.updateCustomField(nodeId, fieldId, patch);
+      const node = useOrgStore.getState().nodes.find((n) => n.id === nodeId);
+      if (node) {
+        apiUpdateNode(nodeId, { customFields: node.customFields ?? [] });
+      }
+    },
+
+    removeCustomField: (nodeId, fieldId) => {
+      orig.removeCustomField(nodeId, fieldId);
+      const node = useOrgStore.getState().nodes.find((n) => n.id === nodeId);
+      if (node) {
+        apiUpdateNode(nodeId, { customFields: node.customFields ?? [] });
+      }
+    },
+
     removeEmployeeToVacancy: (employeeId) => {
       orig.removeEmployeeToVacancy(employeeId);
-      void apiUpdateNode(employeeId, {
+      apiUpdateNode(employeeId, {
         name: "Вакансия",
         isVacancy: true,
         status: "vacant",
       });
     },
+
     fillVacancy: (vacancyId, data) => {
       orig.fillVacancy(vacancyId, data);
-      void apiUpdateNode(vacancyId, {
+      apiUpdateNode(vacancyId, {
         name: data.name,
         rate: data.rate,
         isVacancy: false,
         status: "active",
       });
     },
+
+    addInteraction: (fromId, toId, kind, note) => {
+      orig.addInteraction(fromId, toId, kind, note);
+      // Находим созданную связь (store отбраковывает дубликаты)
+      const created = useOrgStore
+        .getState()
+        .interactions.find(
+          (i) => i.fromId === fromId && i.toId === toId && i.kind === kind,
+        );
+      if (created) {
+        apiCreateInteraction(created);
+      }
+    },
+
+    removeInteraction: (id) => {
+      orig.removeInteraction(id);
+      apiDeleteInteraction(id);
+    },
+
     setTaxParams: (patch) => {
       orig.setTaxParams(patch);
       const newParams = useOrgStore.getState().taxParams;
-      void syncTaxParams(newParams);
+      syncTaxParams(newParams);
     },
   });
+
   console.log("[sync] Store API sync инициализирован");
-}
+} 

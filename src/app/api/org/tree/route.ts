@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { db } from '@/lib/db'
 import { canView } from '@/lib/permissions'
 import { getTree, getTaxParams, getInteractions } from '@/lib/server/org-utils'
 
-// GET /api/org/tree — полное дерево + налоги + связи
+// GET /api/org/tree — полное дерево + налоги + связи одним запросом
 export async function GET() {
   const session = await getServerSession(authOptions)
   if (!canView(session)) {
@@ -16,6 +17,5 @@ export async function GET() {
     getTaxParams(),
     getInteractions(),
   ])
-
   return NextResponse.json({ tree, taxParams, interactions })
 }
