@@ -12,6 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -20,12 +22,13 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { FileText, Upload, Save, FileDown, AlertTriangle, Loader2 } from "lucide-react";
+import { FileText, Upload, Save, FileDown, FilePlus, AlertTriangle, Loader2 } from "lucide-react";
 import { useOrgStore } from "@/lib/store";
-import { exportOrgData } from "@/lib/store";
-import { generateFictionalNames, anonymizeNodes, type NameMappingPair } from "@/lib/name-generator";
+import { DEFAULT_TAX_PARAMS } from "@/lib/taxes";
+import { generateFictionalNames, anonymizeNodes } from "@/lib/name-generator";
 import { toast } from "sonner";
 import type { OrgNode } from "@/lib/types";
+import { makeId } from "@/lib/seed-data_A";
 
 export function FileMenu() {
   const [showLoadDialog, setShowLoadDialog] = useState(false);
@@ -35,57 +38,92 @@ export function FileMenu() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingFile = useRef<File | null>(null);
 
-  // Сохранить (быстрое — стандартное имя)
-  const handleSave = () => {
-    const data = exportOrgData();
-    const blob = new Blob([data], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `shtatnoe-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Файл сохранён");
+  const [showSaveAsDialog, setShowSaveAsDialog] = useState(false);
+  const [variantName, setVariantName] = useState("");
+  const [variantDescription, setVariantDescription] = useState("");
+
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [companyName, setCompanyName] = useState("");
+
+  const currentVariantId = useOrgStore((s) => s.currentVariantId);
+  const updateVariant = useOrgStore((s) => s.updateVariant);
+  const saveCurrentAsVariant = useOrgStore((s) => s.saveCurrentAsVariant);
+  const isDirty = useOrgStore((s) => s.isDirty);
+
+  // ─── Создать: новое пустое ШР ───
+  const handleCreateClick = () => {
+    setCompanyName("");
+    setShowCreateDialog(true);
   };
 
-  // Сохранить как (с выбором имени через File System Access API или fallback)
-  const handleSaveAs = async () => {
-    const data = exportOrgData();
-    const blob = new Blob([data], { type: "application/json" });
-
-    // Пытаемся использовать File System Access API (Chrome/Edge)
-    if ("showSaveFilePicker" in window) {
-      try {
-        const handle = await (window as any).showSaveFilePicker({
-          suggestedName: `shtatnoe-${new Date().toISOString().slice(0, 10)}.json`,
-          types: [{ description: "JSON", accept: { "application/json": [".json"] } }],
-        });
-        const writable = await handle.createWritable();
-        await writable.write(blob);
-        await writable.close();
-        toast.success("Файл сохранён");
-        return;
-      } catch (err: any) {
-        if (err.name === "AbortError") return;
-      }
+  const handleCreateConfirm = () => {
+    const name = companyName.trim();
+    if (!name) {
+      toast.error("Введите название предприятия");
+      return;
     }
 
-    // Fallback: обычное скачивание
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `shtatnoe-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Файл сохранён");
+    const companyNode: OrgNode = {
+      id: makeId("company"),
+      type: "company",
+      name: name,
+      parentId: null,
+    };
+
+    useOrgStore.setState({
+      nodes: [companyNode],
+      interactions: [],
+      positionOverrides: {},
+      collapsedInChartIds: [],
+      expandedIds: [],
+      selectedId: companyNode.id,
+      taxParams: { ...DEFAULT_TAX_PARAMS },
+      currentVariantId: null,
+      isDirty: true,
+    });
+
+    toast.success(`Создано новое расписание: «${name}»`);
+    setShowCreateDialog(false);
+    setCompanyName("");
   };
 
-  // Загрузка — открыть диалог
+  // ─── Сохранить ───
+  const handleSave = () => {
+    if (!currentVariantId) {
+      setVariantName("");
+      setVariantDescription("");
+      setShowSaveAsDialog(true);
+      return;
+    }
+    updateVariant(currentVariantId);
+    toast.success("Изменения сохранены в текущем варианте");
+  };
+
+  // ─── Сохранить как ───
+  const handleSaveAsClick = () => {
+    setVariantName("");
+    setVariantDescription("");
+    setShowSaveAsDialog(true);
+  };
+
+  const handleSaveAsConfirm = () => {
+    const name = variantName.trim();
+    if (!name) {
+      toast.error("Введите название варианта");
+      return;
+    }
+    saveCurrentAsVariant(name, variantDescription.trim() || undefined);
+    toast.success(`Создан новый вариант: «${name}»`);
+    setShowSaveAsDialog(false);
+    setVariantName("");
+    setVariantDescription("");
+  };
+
+  // ─── Загрузить ───
   const handleLoadClick = () => {
     setShowLoadDialog(true);
   };
 
-  // Обработка файла
   const processFile = async (file: File, doAnonymize: boolean) => {
     setLoading(true);
     try {
@@ -99,21 +137,16 @@ export function FileMenu() {
       }
 
       let finalNodes = nodes;
-      let mapping: NameMappingPair[] = [];
 
       if (doAnonymize) {
-        // Извлекаем все ФИО сотрудников
         const employeeNames = nodes
           .filter((n) => n.type === "employee" && n.name)
           .map((n) => n.name);
 
         if (employeeNames.length > 0) {
-          // Генерируем вымышленные ФИО
-          mapping = generateFictionalNames([...new Set(employeeNames)]);
-          // Заменяем в данных
+          const mapping = generateFictionalNames([...new Set(employeeNames)]);
           finalNodes = anonymizeNodes(nodes, mapping);
 
-          // Скачиваем файл маппинга
           const mappingBlob = new Blob([JSON.stringify(mapping, null, 2)], {
             type: "application/json",
           });
@@ -134,18 +167,13 @@ export function FileMenu() {
         toast.success(`Загружено: ${nodes.length} узлов (БЕЗ анонимизации!)`);
       }
 
-      // Загружаем в store
       useOrgStore.setState({
         nodes: finalNodes,
         interactions: data.interactions || [],
         taxParams: data.taxParams || useOrgStore.getState().taxParams,
         isDirty: true,
+        currentVariantId: null,
       });
-
-      // Отправляем на сервер через API sync
-      // (store-api-sync.ts обработает мутации)
-      // Для массовой загрузки — очищаем старые данные и отправляем новые
-      // ВАЖНО: на сервер уходят только finalNodes (вымышленные если анонимизировано)
     } catch (err) {
       toast.error("Ошибка чтения файла: " + (err as Error).message);
     } finally {
@@ -159,11 +187,9 @@ export function FileMenu() {
     pendingFile.current = file;
 
     if (anonymize) {
-      // Анонимизация включена — сразу обрабатываем
       processFile(file, true);
       setShowLoadDialog(false);
     } else {
-      // Анонимизация выключена — показываем предупреждение
       setShowWarning(true);
     }
 
@@ -187,23 +213,144 @@ export function FileMenu() {
             <span className="hidden sm:inline">Файл</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-52">
+        <DropdownMenuContent align="start" className="w-56">
           <DropdownMenuLabel>Файл</DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={handleCreateClick}>
+            <FilePlus className="mr-2 h-4 w-4" />
+            Создать…
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={handleLoadClick}>
             <Upload className="mr-2 h-4 w-4" />
             Загрузить…
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={handleSave}>
             <Save className="mr-2 h-4 w-4" />
             Сохранить
+            {isDirty && (
+              <span className="ml-auto h-2 w-2 rounded-full bg-amber-500" title="Есть несохранённые изменения" />
+            )}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={handleSaveAs}>
+          <DropdownMenuItem onClick={handleSaveAsClick}>
             <FileDown className="mr-2 h-4 w-4" />
             Сохранить как…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      {/* Диалог «Создать» */}
+      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FilePlus className="h-5 w-5 text-primary" />
+              Создать новое штатное расписание
+            </DialogTitle>
+            <DialogDescription>
+              Создаётся пустое расписание с одним корневым узлом — организацией.
+              Налоги и выплаты устанавливаются по умолчанию (2025 год).
+              Затем вы сможете добавить подразделения и должности.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="company-name">Название предприятия *</Label>
+              <Input
+                id="company-name"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                placeholder='Например: АО «Мой завод»'
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && companyName.trim()) {
+                    handleCreateConfirm();
+                  }
+                }}
+              />
+            </div>
+            <div className="rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground">
+              <div className="font-medium text-foreground mb-1">Будут установлены по умолчанию:</div>
+              <ul className="ml-4 list-disc space-y-0.5">
+                <li>НДФЛ: 13% (до 5 млн ₽), 15% (свыше)</li>
+                <li>ПФР: 22% (до 2 759 000 ₽), 10% (свыше)</li>
+                <li>ФФОМС: 5,1% (без предела)</li>
+                <li>ФСС: 2,9% (до 2 220 000 ₽), 0% (свыше)</li>
+                <li>Травматизм: 0,2%</li>
+              </ul>
+              <div className="mt-2">Изменить ставки можно в кнопке «Налоги и выплаты».</div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCreateDialog(false)}>
+              Отмена
+            </Button>
+            <Button
+              onClick={handleCreateConfirm}
+              disabled={!companyName.trim()}
+            >
+              <FilePlus className="h-4 w-4 mr-2" />
+              Создать
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Диалог «Сохранить как» */}
+      <Dialog open={showSaveAsDialog} onOpenChange={setShowSaveAsDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Сохранить как новый вариант</DialogTitle>
+            <DialogDescription>
+              Создать новый вариант штатного расписания с текущими данными.
+              Вариант будет доступен в списке вариантов (кнопка «Варианты» в шапке).
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="variant-name">Название варианта *</Label>
+              <Input
+                id="variant-name"
+                value={variantName}
+                onChange={(e) => setVariantName(e.target.value)}
+                placeholder="Например: ШР на 2026 год, План расширения и т.д."
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && variantName.trim()) {
+                    handleSaveAsConfirm();
+                  }
+                }}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="variant-description">Описание (необязательно)</Label>
+              <Textarea
+                id="variant-description"
+                value={variantDescription}
+                onChange={(e) => setVariantDescription(e.target.value)}
+                placeholder="Краткое описание варианта…"
+                rows={3}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSaveAsDialog(false)}>
+              Отмена
+            </Button>
+            <Button
+              onClick={handleSaveAsConfirm}
+              disabled={!variantName.trim()}
+            >
+              <Save className="h-4 w-4 mr-2" />
+              Создать вариант
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Диалог загрузки */}
       <Dialog open={showLoadDialog} onOpenChange={setShowLoadDialog}>
@@ -234,7 +381,7 @@ export function FileMenu() {
               <div className="flex items-start gap-2 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Внимание!</strong> Реальные ФИО будут загружены в онлайн-приложение без анонимизации. Это может нарушить 152-ФЗ. При подтверждении данные уйдут на сервер как есть.
+                  <strong>Внимание!</strong> Реальные ФИО будут загружены в онлайн-приложение без анонимизации. Это может нарушить 152-ФЗ.
                 </span>
               </div>
             )}

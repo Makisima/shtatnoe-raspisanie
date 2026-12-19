@@ -15,6 +15,7 @@ import { formatRub, formatRubShort } from "@/lib/taxes";
 import type { OrgNode } from "@/lib/types";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DepartmentCharter } from "./department-charter";
+import { DepartmentLinkSection } from "./department-link-section";
 import {
   Card,
   CardContent,
@@ -312,6 +313,7 @@ export function DepartmentCard({ node }: Props) {
           </div>
         </CardHeader>
         <CardContent className="pt-0">
+        <DepartmentLinkSection node={node} />
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <BigStat
               icon={<Users className="h-4 w-4" />}

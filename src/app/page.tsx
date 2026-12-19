@@ -13,6 +13,7 @@ import { EmployeeCard } from "@/components/employee-card";
 import { DepartmentCard } from "@/components/department-card";
 import { PositionCard } from "@/components/position-card";
 import { InteractionsPanel } from "@/components/interactions-panel";
+import { OrgActionsPanel } from "@/components/org-actions-panel";
 import { FloatingWindowMenu } from "@/components/floating-window-menu";
 import {
   ResizableHandle,
@@ -150,6 +151,7 @@ export default function Home() {
           </div>
         )}
 
+        <OrgActionsPanel />
         <div className="min-h-0 flex-1 overflow-hidden">
           {mobileTab === "chart" && <OrgChart />}
           {mobileTab === "tree" && <OrgTree />}
