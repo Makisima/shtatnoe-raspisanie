@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,13 +22,250 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { FileText, Upload, Save, FileDown, FilePlus, AlertTriangle, Loader2 } from "lucide-react";
+import {
+  FileText,
+  Upload,
+  Save,
+  FileDown,
+  FilePlus,
+  AlertTriangle,
+  Loader2,
+  FolderOpen,
+  Trash2,
+  Download,
+  History,
+} from "lucide-react";
 import { useOrgStore } from "@/lib/store";
 import { DEFAULT_TAX_PARAMS } from "@/lib/taxes";
 import { generateFictionalNames, anonymizeNodes } from "@/lib/name-generator";
 import { toast } from "sonner";
 import type { OrgNode } from "@/lib/types";
 import { makeId } from "@/lib/seed-data_A";
+import { cn } from "@/lib/utils";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Типы
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Карточка варианта из базы (GET /api/variants) */
+interface DbVariantInfo {
+  id: string;
+  name: string;
+  description?: string | null;
+  isAuto?: boolean;
+  authorName?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** Снимок активного расписания — то, что уходит в базу и в файл выгрузки */
+interface SnapshotPayload {
+  nodes: OrgNode[];
+  interactions: { id: string; fromId: string; toId: string; kind: string; note?: string }[];
+  taxParams: unknown;
+  positionOverrides: Record<string, { x: number; y: number }>;
+  collapsedInChartIds: string[];
+  themeId: string;
+  chartZoom: number;
+  chartScrollLeft: number;
+  chartScrollTop: number;
+}
+
+// File System Access API (выбор папки/имени файла) — есть в Chrome/Edge,
+// отсутствует в Firefox/Safari (там используется обычное скачивание).
+interface SavePickerTypes {
+  description?: string;
+  accept: Record<string, string[]>;
+}
+interface SavePickerOptions {
+  suggestedName?: string;
+  types?: SavePickerTypes[];
+}
+interface ExportWritable {
+  write(data: string | Blob | BufferSource): Promise<void>;
+  close(): Promise<void>;
+}
+interface ExportFileHandle {
+  createWritable(options?: unknown): Promise<ExportWritable>;
+}
+type SavePickerWindow = Window & {
+  showSaveFilePicker?: (options?: SavePickerOptions) => Promise<ExportFileHandle>;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Вспомогательные функции
+// ─────────────────────────────────────────────────────────────────────────────
+
+const RECENT_KEY = "shtat-recent-variants";
+const RECENT_LIMIT = 10;
+
+function readRecentIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const v = JSON.parse(window.localStorage.getItem(RECENT_KEY) || "[]");
+    if (!Array.isArray(v)) return [];
+    return v.filter((x): x is string => typeof x === "string");
+  } catch {
+    return [];
+  }
+}
+
+function writeRecentIds(ids: string[]): void {
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(ids.slice(0, RECENT_LIMIT)));
+  } catch {
+    /* приватный режим — молча игнорируем */
+  }
+}
+
+function formatDateFull(iso?: string): string {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleString("ru-RU", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function formatDateShort(iso?: string): string {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleDateString("ru-RU", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+/** Снимок активного расписания из store */
+function buildSnapshot(): SnapshotPayload {
+  const s = useOrgStore.getState();
+  return {
+    nodes: s.nodes,
+    interactions: s.interactions,
+    taxParams: s.taxParams,
+    positionOverrides: s.positionOverrides,
+    collapsedInChartIds: s.collapsedInChartIds,
+    themeId: s.currentThemeId,
+    chartZoom: s.chartZoom,
+    chartScrollLeft: s.chartScrollLeft,
+    chartScrollTop: s.chartScrollTop,
+  };
+}
+
+/** Имя файла выгрузки по умолчанию: «ШР <организация> <дата>» */
+function defaultExportName(): string {
+  const s = useOrgStore.getState();
+  const company = s.nodes.find((n) => n.type === "company")?.name ?? "Штатное расписание";
+  const d = new Date();
+  const pad = (x: number) => String(x).padStart(2, "0");
+  return `ШР ${company} ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const CSV_STATUS_LABELS: Record<string, string> = {
+  active: "Работает",
+  maternity: "Декретный отпуск",
+  parental_leave: "Отпуск по уходу за ребёнком",
+  internal_plurality: "Внутреннее совместительство",
+  external_plurality: "Внешнее совместительство",
+  vacant: "Вакансия",
+};
+
+const fmtNum = (v: number): string =>
+  String(Math.round(v * 100) / 100).replace(".", ",");
+
+/** Сводная таблица CSV для Excel (разделитель «;», BOM для кириллицы) */
+function buildExportCsv(): string {
+  const s = useOrgStore.getState();
+  const byId = new Map(s.nodes.map((n) => [n.id, n]));
+
+  const rows: string[][] = [
+    [
+      "Организация",
+      "Подразделение",
+      "Должность",
+      "ФИО / вакансия",
+      "Статус",
+      "Ставка",
+      "Оклад, руб.",
+      "Надбавки, руб.",
+      "ФОТ в месяц, руб.",
+    ],
+  ];
+
+  for (const emp of s.nodes.filter((n) => n.type === "employee")) {
+    // Поднимаемся вверх: должность отдельно, остальные предки — путь подразделений
+    let pos: OrgNode | undefined;
+    const chain: string[] = [];
+    const visited = new Set<string>();
+    let cur = emp.parentId ? byId.get(emp.parentId) : undefined;
+    while (cur && !visited.has(cur.id)) {
+      visited.add(cur.id);
+      if (cur.type === "position" && !pos) {
+        pos = cur;
+      } else {
+        chain.unshift(cur.name);
+      }
+      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+    }
+
+    const rate = emp.rate ?? 0;
+    const salary = pos?.salary ?? 0;
+    const allowances = pos?.allowances ?? 0;
+    const fot = (salary + allowances) * rate;
+    const statusLabel = CSV_STATUS_LABELS[emp.status ?? ""] ?? (emp.isVacancy ? "Вакансия" : "");
+
+    rows.push([
+      chain[0] ?? "",
+      chain.slice(1).join(" / "),
+      pos?.name ?? "",
+      emp.isVacancy ? "(вакансия)" : emp.name,
+      statusLabel,
+      fmtNum(rate),
+      fmtNum(salary),
+      fmtNum(allowances),
+      fmtNum(fot),
+    ]);
+  }
+
+  const esc = (v: string) => (/[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return "\uFEFF" + rows.map((r) => r.map(esc).join(";")).join("\r\n");
+}
+
+/** Заменить живое дерево на сервере (оно же — расписание для всех пользователей) */
+async function replaceServerTree(
+  nodes: OrgNode[],
+  interactions: SnapshotPayload["interactions"],
+  taxParams?: unknown,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch("/api/org/replace", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nodes, interactions, taxParams }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      return { ok: false, error: (d as { error?: string }).error || `код ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Компонент
+// ─────────────────────────────────────────────────────────────────────────────
 
 export function FileMenu() {
   const [showLoadDialog, setShowLoadDialog] = useState(false);
@@ -41,14 +278,182 @@ export function FileMenu() {
   const [showSaveAsDialog, setShowSaveAsDialog] = useState(false);
   const [variantName, setVariantName] = useState("");
   const [variantDescription, setVariantDescription] = useState("");
+  const [savingDb, setSavingDb] = useState(false);
 
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [companyName, setCompanyName] = useState("");
 
+  // Открыть из базы
+  const [showOpenDialog, setShowOpenDialog] = useState(false);
+  const [dbVariants, setDbVariants] = useState<DbVariantInfo[]>([]);
+  const [dbLoading, setDbLoading] = useState(false);
+  const [dbError, setDbError] = useState<string | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [confirmOpenId, setConfirmOpenId] = useState<string | null>(null);
+
+  // Удалить из базы
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [currentDbVariantName, setCurrentDbVariantName] = useState<string | null>(null);
+
+  // Выгрузить
+  const [showExportDialog, setShowExportDialog] = useState(false);
+  const [exportFormat, setExportFormat] = useState<"json" | "csv">("json");
+  const [exportFileName, setExportFileName] = useState("");
+  const [exporting, setExporting] = useState(false);
+
+  // Недавние
+  const [recentIds, setRecentIds] = useState<string[]>([]);
+
   const currentVariantId = useOrgStore((s) => s.currentVariantId);
+  const savedVariants = useOrgStore((s) => s.savedVariants);
   const updateVariant = useOrgStore((s) => s.updateVariant);
-  const saveCurrentAsVariant = useOrgStore((s) => s.saveCurrentAsVariant);
   const isDirty = useOrgStore((s) => s.isDirty);
+
+  useEffect(() => {
+    setRecentIds(readRecentIds());
+  }, []);
+
+  // Активное расписание пришло из базы (не локальный вариант и не пресет)
+  const isDbVariant =
+    !!currentVariantId &&
+    !currentVariantId.startsWith("preset_") &&
+    !savedVariants.some((v) => v.id === currentVariantId);
+
+  const currentDbName =
+    dbVariants.find((v) => v.id === currentVariantId)?.name ??
+    currentDbVariantName ??
+    "текущее расписание";
+
+  function pushRecentId(id: string): void {
+    const next = [id, ...readRecentIds().filter((x) => x !== id)];
+    writeRecentIds(next);
+    setRecentIds(next);
+  }
+
+  function removeRecentId(id: string): void {
+    const next = readRecentIds().filter((x) => x !== id);
+    writeRecentIds(next);
+    setRecentIds(next);
+  }
+
+  // Недавние: сначала локальный порядок (с чем работали), добираем по дате сохранения
+  const byIdMap = new Map(dbVariants.map((v) => [v.id, v]));
+  const localRecent = recentIds
+    .map((id) => byIdMap.get(id))
+    .filter((v): v is DbVariantInfo => !!v);
+  const restRecent = dbVariants.filter((v) => !recentIds.includes(v.id));
+  const recentVariants = [...localRecent, ...restRecent].slice(0, 3);
+
+  // ─── Список вариантов из базы ───
+  async function refreshDbVariants(): Promise<void> {
+    setDbLoading(true);
+    try {
+      const res = await fetch("/api/variants");
+      if (!res.ok) {
+        setDbError("Не удалось получить список из базы");
+        return;
+      }
+      const list = await res.json();
+      setDbVariants(Array.isArray(list) ? list : []);
+      setDbError(null);
+    } catch {
+      setDbError("Нет связи с базой");
+    } finally {
+      setDbLoading(false);
+    }
+  }
+
+  // ─── Открыть из базы ───
+  async function openDbVariant(id: string): Promise<void> {
+    setOpeningId(id);
+    try {
+      const res = await fetch(`/api/variants/${id}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        toast.error((d as { error?: string }).error || "Не удалось открыть расписание");
+        return;
+      }
+      const data = await res.json();
+      const payload = data.payload || {};
+      const nodes: OrgNode[] = payload.nodes || [];
+      if (nodes.length === 0) {
+        toast.error("Расписание пустое — открывать нечего");
+        return;
+      }
+
+      // Дерево варианта становится живым (в базе и на экране)
+      const rep = await replaceServerTree(
+        nodes,
+        payload.interactions || [],
+        payload.taxParams,
+      );
+      if (!rep.ok) {
+        toast.error(`База не обновлена: ${rep.error}`);
+        return;
+      }
+
+      useOrgStore.setState({
+        nodes,
+        interactions: payload.interactions || [],
+        taxParams: payload.taxParams || useOrgStore.getState().taxParams,
+        positionOverrides: payload.positionOverrides || {},
+        collapsedInChartIds: payload.collapsedInChartIds || [],
+        currentThemeId: payload.themeId || useOrgStore.getState().currentThemeId,
+        selectedId:
+          nodes.find((n) => n.type === "company")?.id ?? nodes[0]?.id ?? null,
+        expandedIds: nodes
+          .filter((n) => n.type === "company" || n.type === "department")
+          .map((n) => n.id),
+        currentVariantId: id,
+        isDirty: false,
+      });
+
+      setCurrentDbVariantName(data.name);
+      pushRecentId(id);
+      toast.success(`Открыто: «${data.name}» (${nodes.length} узлов)`);
+      setShowOpenDialog(false);
+    } catch (err) {
+      toast.error("Ошибка открытия: " + (err as Error).message);
+    } finally {
+      setOpeningId(null);
+    }
+  }
+
+  function requestOpen(id: string): void {
+    if (isDirty && id !== currentVariantId) {
+      setConfirmOpenId(id);
+      return;
+    }
+    void openDbVariant(id);
+  }
+
+  // ─── Удалить из базы ───
+  async function handleDeleteConfirm(): Promise<void> {
+    if (!isDbVariant || !currentVariantId) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/variants/${currentVariantId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        toast.error((d as { error?: string }).error || "Не удалось удалить расписание");
+        return;
+      }
+      toast.success(`Расписание «${currentDbName}» удалено из базы`);
+      removeRecentId(currentVariantId);
+      // На экране текущее состояние остаётся — его можно сохранить под новым именем
+      useOrgStore.setState({ currentVariantId: null, isDirty: true });
+      setCurrentDbVariantName(null);
+      setShowDeleteConfirm(false);
+      void refreshDbVariants();
+    } catch (err) {
+      toast.error("Ошибка удаления: " + (err as Error).message);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   // ─── Создать: новое пустое ШР ───
   const handleCreateClick = () => {
@@ -56,7 +461,7 @@ export function FileMenu() {
     setShowCreateDialog(true);
   };
 
-  const handleCreateConfirm = () => {
+  const handleCreateConfirm = async () => {
     const name = companyName.trim();
     if (!name) {
       toast.error("Введите название предприятия");
@@ -82,44 +487,168 @@ export function FileMenu() {
       isDirty: true,
     });
 
+    // Новое расписание становится живым деревом в базе
+    const rep = await replaceServerTree([companyNode], [], { ...DEFAULT_TAX_PARAMS });
+    if (!rep.ok) {
+      toast.warning(`Создано локально, но база не обновлена: ${rep.error}`);
+    }
+
     toast.success(`Создано новое расписание: «${name}»`);
     setShowCreateDialog(false);
     setCompanyName("");
   };
 
-  // ─── Сохранить ───
-  const handleSave = () => {
-    if (!currentVariantId) {
-      setVariantName("");
-      setVariantDescription("");
-      setShowSaveAsDialog(true);
+  // ─── Сохранить (в базу, если активное расписание из базы) ───
+  const handleSave = async () => {
+    if (isDbVariant && currentVariantId) {
+      setSavingDb(true);
+      try {
+        const res = await fetch(`/api/variants/${currentVariantId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ payload: buildSnapshot() }),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          toast.error((d as { error?: string }).error || "Не удалось сохранить в базу");
+          return;
+        }
+        useOrgStore.setState({ isDirty: false });
+        pushRecentId(currentVariantId);
+        toast.success("Изменения сохранены в базе");
+      } catch (err) {
+        toast.error("Ошибка сохранения: " + (err as Error).message);
+      } finally {
+        setSavingDb(false);
+      }
       return;
     }
-    updateVariant(currentVariantId);
-    toast.success("Изменения сохранены в текущем варианте");
+
+    // Локальный вариант (открыт через «Варианты» в шапке) — прежнее поведение
+    if (currentVariantId) {
+      updateVariant(currentVariantId);
+      toast.success("Изменения сохранены в текущем варианте");
+      return;
+    }
+
+    // Варианта нет — предлагаем сохранить как новый
+    setVariantName("");
+    setVariantDescription("");
+    setShowSaveAsDialog(true);
   };
 
-  // ─── Сохранить как ───
+  // ─── Сохранить как (новое расписание в базе) ───
   const handleSaveAsClick = () => {
     setVariantName("");
     setVariantDescription("");
     setShowSaveAsDialog(true);
   };
 
-  const handleSaveAsConfirm = () => {
+  const handleSaveAsConfirm = async () => {
     const name = variantName.trim();
     if (!name) {
-      toast.error("Введите название варианта");
+      toast.error("Введите название расписания");
       return;
     }
-    saveCurrentAsVariant(name, variantDescription.trim() || undefined);
-    toast.success(`Создан новый вариант: «${name}»`);
-    setShowSaveAsDialog(false);
-    setVariantName("");
-    setVariantDescription("");
+    setSavingDb(true);
+    try {
+      const res = await fetch("/api/variants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          description: variantDescription.trim() || undefined,
+          payload: buildSnapshot(),
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        toast.error((d as { error?: string }).error || "Не удалось сохранить в базу");
+        return;
+      }
+      const created = await res.json();
+      useOrgStore.setState({ currentVariantId: created.id, isDirty: false });
+      setCurrentDbVariantName(created.name);
+      pushRecentId(created.id);
+      toast.success(`Сохранено в базе: «${created.name}»`);
+      setShowSaveAsDialog(false);
+      setVariantName("");
+      setVariantDescription("");
+      void refreshDbVariants();
+    } catch (err) {
+      toast.error("Ошибка сохранения: " + (err as Error).message);
+    } finally {
+      setSavingDb(false);
+    }
   };
 
-  // ─── Загрузить ───
+  // ─── Выгрузить на локальный компьютер ───
+  async function doExport(): Promise<void> {
+    setExporting(true);
+    try {
+      const isJson = exportFormat === "json";
+      const ext = isJson ? "json" : "csv";
+      const mime = isJson ? "application/json" : "text/csv";
+      const content = isJson
+        ? JSON.stringify(
+            {
+              app: "shtat-fot",
+              exportedAt: new Date().toISOString(),
+              variantId: useOrgStore.getState().currentVariantId,
+              ...buildSnapshot(),
+            },
+            null,
+            2,
+          )
+        : buildExportCsv();
+
+      const base = (exportFileName.trim() || defaultExportName()).replace(
+        /[<>:"/\\|?*]+/g,
+        "_",
+      );
+      const name = `${base.replace(/\.(json|csv)$/i, "")}.${ext}`;
+
+      // Выбор папки и имени (Chrome/Edge)
+      const picker = (window as unknown as SavePickerWindow).showSaveFilePicker;
+      if (picker) {
+        try {
+          const handle = await picker({
+            suggestedName: name,
+            types: [
+              {
+                description: isJson ? "Файл выгрузки (.json)" : "Таблица (.csv)",
+                accept: { [mime]: [`.${ext}`] },
+              },
+            ],
+          });
+          const writable = await handle.createWritable();
+          await writable.write(content);
+          await writable.close();
+          toast.success(`Файл сохранён: ${name}`);
+          setShowExportDialog(false);
+          return;
+        } catch (err) {
+          if ((err as Error)?.name === "AbortError") return; // отмена — не ошибка
+          // остальные ошибки — переходим к обычному скачиванию
+        }
+      }
+
+      // Обычное скачивание (Firefox/Safari): папку выбирает браузер
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Файл выгружен: ${name}`);
+      setShowExportDialog(false);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  // ─── Загрузить из файла ───
   const handleLoadClick = () => {
     setShowLoadDialog(true);
   };
@@ -158,7 +687,7 @@ export function FileMenu() {
           URL.revokeObjectURL(mappingUrl);
 
           toast.success(
-            `Загружено: ${nodes.length} узлов, ${mapping.length} ФИО анонимизировано. Маппинг скачан.`
+            `Загружено: ${nodes.length} узлов, ${mapping.length} ФИО анонимизировано. Файл соответствия скачан.`
           );
         } else {
           toast.success(`Загружено: ${nodes.length} узлов (нет ФИО для анонимизации)`);
@@ -174,6 +703,16 @@ export function FileMenu() {
         isDirty: true,
         currentVariantId: null,
       });
+
+      // Загруженное из файла становится живым деревом в базе
+      const rep = await replaceServerTree(
+        finalNodes,
+        data.interactions || [],
+        data.taxParams,
+      );
+      if (!rep.ok) {
+        toast.warning(`Файл открыт, но база не обновлена: ${rep.error}`);
+      }
     } catch (err) {
       toast.error("Ошибка чтения файла: " + (err as Error).message);
     } finally {
@@ -206,14 +745,18 @@ export function FileMenu() {
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) void refreshDbVariants();
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="outline" className="h-8 px-2 sm:px-3 gap-1.5">
             <FileText className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Файл</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuContent align="start" className="w-72">
           <DropdownMenuLabel>Файл</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={handleCreateClick}>
@@ -222,20 +765,83 @@ export function FileMenu() {
           </DropdownMenuItem>
           <DropdownMenuItem onClick={handleLoadClick}>
             <Upload className="mr-2 h-4 w-4" />
-            Загрузить…
+            Загрузить из файла…
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setShowOpenDialog(true)}>
+            <FolderOpen className="mr-2 h-4 w-4" />
+            Открыть из базы…
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!isDbVariant}
+            title={
+              isDbVariant
+                ? undefined
+                : "Активное расписание не сохранено в базе (создано или загружено из файла)"
+            }
+            onClick={() => setShowDeleteConfirm(true)}
+          >
+            <Trash2 className="mr-2 h-4 w-4" />
+            Удалить из базы…
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={handleSave}>
             <Save className="mr-2 h-4 w-4" />
             Сохранить
-            {isDirty && (
-              <span className="ml-auto h-2 w-2 rounded-full bg-amber-500" title="Есть несохранённые изменения" />
+            {savingDb && <Loader2 className="ml-2 h-3 w-3 animate-spin" />}
+            {isDirty && !savingDb && (
+              <span
+                className="ml-auto h-2 w-2 rounded-full bg-amber-500"
+                title="Есть несохранённые изменения"
+              />
             )}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={handleSaveAsClick}>
             <FileDown className="mr-2 h-4 w-4" />
             Сохранить как…
           </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              setExportFormat("json");
+              setExportFileName(defaultExportName());
+              setShowExportDialog(true);
+            }}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            Выгрузить…
+          </DropdownMenuItem>
+
+          {/* Недавние расписания */}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="flex items-center gap-1.5">
+            <History className="h-3.5 w-3.5" />
+            Недавние расписания
+          </DropdownMenuLabel>
+          {recentVariants.length === 0 ? (
+            <div className="px-2 py-1.5 text-xs text-muted-foreground">
+              {dbLoading
+                ? "Загрузка списка…"
+                : "Пока нет сохранённых расписаний"}
+            </div>
+          ) : (
+            recentVariants.map((v) => (
+              <DropdownMenuItem
+                key={v.id}
+                disabled={openingId !== null}
+                onClick={() => requestOpen(v.id)}
+              >
+                {openingId === v.id ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <FileText className="mr-2 h-4 w-4 shrink-0" />
+                )}
+                <span className="truncate">{v.name}</span>
+                <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">
+                  {v.id === currentVariantId ? "текущее" : formatDateShort(v.updatedAt)}
+                </span>
+              </DropdownMenuItem>
+            ))
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -298,20 +904,21 @@ export function FileMenu() {
         </DialogContent>
       </Dialog>
 
-      {/* Диалог «Сохранить как» */}
+      {/* Диалог «Сохранить как» (в базу) */}
       <Dialog open={showSaveAsDialog} onOpenChange={setShowSaveAsDialog}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Сохранить как новый вариант</DialogTitle>
+            <DialogTitle>Сохранить как новое расписание</DialogTitle>
             <DialogDescription>
-              Создать новый вариант штатного расписания с текущими данными.
-              Вариант будет доступен в списке вариантов (кнопка «Варианты» в шапке).
+              Текущее штатное расписание будет сохранено в базе приложения.
+              Его можно будет открыть через «Файл → Открыть из базы…» —
+              оно также появится в списке недавних.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label htmlFor="variant-name">Название варианта *</Label>
+              <Label htmlFor="variant-name">Название расписания *</Label>
               <Input
                 id="variant-name"
                 value={variantName}
@@ -331,7 +938,7 @@ export function FileMenu() {
                 id="variant-description"
                 value={variantDescription}
                 onChange={(e) => setVariantDescription(e.target.value)}
-                placeholder="Краткое описание варианта…"
+                placeholder="Краткое описание расписания…"
                 rows={3}
               />
             </div>
@@ -343,22 +950,289 @@ export function FileMenu() {
             </Button>
             <Button
               onClick={handleSaveAsConfirm}
-              disabled={!variantName.trim()}
+              disabled={!variantName.trim() || savingDb}
             >
-              <Save className="h-4 w-4 mr-2" />
-              Создать вариант
+              {savingDb ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4 mr-2" />
+              )}
+              Сохранить в базе
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Диалог загрузки */}
+      {/* Диалог «Открыть из базы» */}
+      <Dialog open={showOpenDialog} onOpenChange={setShowOpenDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FolderOpen className="h-5 w-5 text-primary" />
+              Открыть штатное расписание из базы
+            </DialogTitle>
+            <DialogDescription>
+              Выбранное расписание будет открыто в приложении и станет текущим
+              для всех пользователей. Несохранённые изменения в активном
+              расписании будут потеряны.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2">
+            {dbLoading && dbVariants.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 rounded-md border border-dashed p-8 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Загрузка списка из базы…
+              </div>
+            ) : dbError ? (
+              <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm">
+                <div>{dbError}. Проверьте подключение и попробуйте ещё раз.</div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-3"
+                  disabled={dbLoading}
+                  onClick={() => void refreshDbVariants()}
+                >
+                  {dbLoading ? (
+                    <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <FolderOpen className="mr-2 h-3.5 w-3.5" />
+                  )}
+                  Повторить
+                </Button>
+              </div>
+            ) : dbVariants.length === 0 ? (
+              <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
+                В базе пока нет сохранённых расписаний.
+                <br />
+                Сохраните текущее через «Файл → Сохранить как…»
+              </div>
+            ) : (
+              <div className="max-h-[55vh] space-y-2 overflow-auto pr-1">
+                {dbVariants.map((v) => {
+                  const isCurrent = v.id === currentVariantId;
+                  return (
+                    <div
+                      key={v.id}
+                      className={cn(
+                        "rounded-md border p-3 transition-colors",
+                        isCurrent ? "border-primary bg-primary/5" : "border-border",
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">{v.name}</span>
+                            {isCurrent && (
+                              <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] text-primary-foreground">
+                                Текущее
+                              </span>
+                            )}
+                          </div>
+                          {v.description && (
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {v.description}
+                            </p>
+                          )}
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                            {v.updatedAt && (
+                              <span>Изменено: {formatDateFull(v.updatedAt)}</span>
+                            )}
+                            {v.authorName && (
+                              <>
+                                <span>·</span>
+                                <span>{v.authorName}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant={isCurrent ? "secondary" : "default"}
+                          disabled={openingId !== null}
+                          onClick={() => requestOpen(v.id)}
+                        >
+                          {openingId === v.id ? (
+                            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <FolderOpen className="mr-1 h-3.5 w-3.5" />
+                          )}
+                          Открыть
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowOpenDialog(false)}>
+              Закрыть
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Подтверждение открытия при несохранённых изменениях */}
+      <Dialog
+        open={confirmOpenId !== null}
+        onOpenChange={(o) => !o && setConfirmOpenId(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              Открыть другое расписание?
+            </DialogTitle>
+            <DialogDescription>
+              В активном расписании есть несохранённые изменения. При открытии
+              другого расписания они будут потеряны. Сначала сохраните текущее
+              состояние, если изменения нужны.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmOpenId(null)}>
+              Отмена
+            </Button>
+            <Button
+              onClick={() => {
+                if (confirmOpenId) void openDbVariant(confirmOpenId);
+                setConfirmOpenId(null);
+              }}
+            >
+              Открыть без сохранения
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Подтверждение удаления из базы */}
+      <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-600">
+              <Trash2 className="h-5 w-5" />
+              Удалить расписание из базы?
+            </DialogTitle>
+            <DialogDescription>
+              Расписание «{currentDbName}» будет безвозвратно удалено из базы.
+              Текущее состояние останется на экране — при необходимости
+              сохраните его под новым именем.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+            Действие необратимо. Продолжить?
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDeleteConfirm(false)}>
+              Отмена
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteConfirm}
+              disabled={deleting}
+            >
+              {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Да, удалить
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Диалог «Выгрузить» */}
+      <Dialog open={showExportDialog} onOpenChange={setShowExportDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Download className="h-5 w-5 text-primary" />
+              Выгрузить штатное расписание
+            </DialogTitle>
+            <DialogDescription>
+              Активное расписание будет сохранено на ваш компьютер.
+              Выгрузка не изменяет данные в базе.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setExportFormat("json")}
+                className={cn(
+                  "rounded-md border p-3 text-left text-sm transition-colors",
+                  exportFormat === "json"
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:bg-muted/40",
+                )}
+              >
+                <div className="font-medium">Полная копия (.json)</div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Структура, связи, налоги, схема. Можно загрузить обратно через
+                  «Загрузить из файла…»
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportFormat("csv")}
+                className={cn(
+                  "rounded-md border p-3 text-left text-sm transition-colors",
+                  exportFormat === "csv"
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:bg-muted/40",
+                )}
+              >
+                <div className="font-medium">Таблица (.csv)</div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Сводная таблица для Excel: подразделения, должности, ставки,
+                  оклады, ФОТ
+                </div>
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="export-name">Имя файла</Label>
+              <Input
+                id="export-name"
+                value={exportFileName}
+                onChange={(e) => setExportFileName(e.target.value)}
+                placeholder={defaultExportName()}
+              />
+            </div>
+
+            <div className="rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground">
+              В открывшемся диалоге выберите папку для сохранения.
+              Если браузер не поддерживает выбор папки (Firefox, Safari),
+              файл будет сохранён в стандартную папку загрузок.
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowExportDialog(false)}>
+              Отмена
+            </Button>
+            <Button onClick={doExport} disabled={exporting}>
+              {exporting ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="mr-2 h-4 w-4" />
+              )}
+              Сохранить файл
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Диалог загрузки из файла */}
       <Dialog open={showLoadDialog} onOpenChange={setShowLoadDialog}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Загрузить штатное расписание</DialogTitle>
+            <DialogTitle>Загрузить штатное расписание из файла</DialogTitle>
             <DialogDescription>
-              Выберите JSON-файл с штатным расписанием на локальном диске.
+              Выберите файл (.json) с штатным расписанием на локальном диске.
+              Загруженное расписание станет текущим и в базе.
             </DialogDescription>
           </DialogHeader>
 

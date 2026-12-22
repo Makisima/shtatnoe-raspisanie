@@ -150,7 +150,7 @@ export function SettingsDialog({ open, onOpenChange }: Props) {
               <WindowToggle
                 icon={<PanelLeft className="h-4 w-4" />}
                 label="Оргструктура (схема/список)"
-                description="Графическая SVG-схема или дерево-список"
+                description="Графическая схема или дерево-список"
                 checked={showChart}
                 onChange={() => toggle("showChart")}
               />

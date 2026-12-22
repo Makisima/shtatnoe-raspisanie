@@ -210,7 +210,7 @@ export function DepartmentCard({ node }: Props) {
     setEditingPositionId(null);
   };
 
-  // общая средняя ЗП на FTE
+  // общая средняя ЗП на 1 ставку
   const avgFot = rollup.totalRate > 0 ? rollup.monthlyFot / rollup.totalRate : 0;
 
   const [deptTab, setDeptTab] = useState<"main" | "charter">("main");
@@ -345,11 +345,11 @@ export function DepartmentCard({ node }: Props) {
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             <MiniStat
-              label="НДФЛ (год,所有 сотрудники)"
+              label="НДФЛ (год, все сотрудники)"
               value={formatRub(rollup.ndflAnnual)}
             />
             <MiniStat
-              label="Средняя ЗП на 1 FTE (мес)"
+              label="Средняя ЗП на 1 ставку (мес)"
               value={formatRub(avgFot)}
             />
             <MiniStat

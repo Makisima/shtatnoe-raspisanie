@@ -67,10 +67,10 @@ export async function getTree(): Promise<OrgNodeData[]> {
  * так в приложении не появляются связи с несуществующими подразделениями.
  */
 export async function getInteractions(): Promise<Interaction[]> {
-  const [rows, nodes] = await Promise.all([
-    db.interaction.findMany({ orderBy: { createdAt: 'asc' } }),
-    db.orgNode.findMany({ select: { id: true } }),
-  ])
+  // ПОСЛЕДОВАТЕЛЬНО — иначе deadlock при connection_limit=1
+  const nodes = await db.orgNode.findMany({ select: { id: true } })
+  const rows = await db.interaction.findMany({ orderBy: { createdAt: 'asc' } })
+  
   const nodeIds = new Set(nodes.map((n) => n.id))
   return rows
     .filter((r) => nodeIds.has(r.fromId) && nodeIds.has(r.toId))

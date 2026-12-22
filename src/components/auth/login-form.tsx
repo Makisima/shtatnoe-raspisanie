@@ -27,7 +27,7 @@ export function LoginForm() {
     })
     setLoading(false)
     if (res?.error) {
-      setError('Неверный email или пароль. Если это первый запуск — нажмите «Инициализировать БД».')
+      setError('Неверный адрес почты или пароль. Если это первый запуск — нажмите «Инициализировать БД».')
     } else if (res?.ok) {
       window.location.reload()
     }
@@ -39,7 +39,7 @@ export function LoginForm() {
       const res = await fetch('/api/bootstrap', { method: 'POST' })
       const data = await res.json()
       if (!res.ok) {
-        toast.error(data.error || 'Bootstrap уже выполнен — войдите под существующим админом')
+        toast.error(data.error || 'Инициализация уже выполнена — войдите под существующим админом')
       } else {
         toast.success('БД инициализирована. Теперь войдите под sale@interkross.pro / admin123')
         setEmail('sale@interkross.pro')

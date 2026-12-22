@@ -222,46 +222,11 @@ export const useOrgStore = create<OrgState>()(
           isDirty: true,
         }),
 
-      savedVariants: (() => {
-        // Предустановленные варианты: 2023 и 2025
-        const variants: SavedVariant[] = [];
-        // Вариант 2023
-        const nodes2023 = initialNodes;
-        variants.push({
-          id: "preset_2023",
-          name: "Штатное расписание 2023",
-          description: "Штатная расстановка на 31.12.2023 (212 сотрудников, 200.73 ставок)",
-          savedAt: "2023-12-31T00:00:00.000Z",
-          nodes: nodes2023,
-          interactions: initialInteractions,
-          positionOverrides: {},
-          collapsedInChartIds: computeInitialCollapsed(nodes2023),
-          themeId: DEFAULT_THEME_ID,
-          chartZoom: 1,
-          chartScrollLeft: 0,
-          chartScrollTop: 0,
-          taxParams: DEFAULT_TAX_PARAMS,
-        });
-        // Вариант 2025
-        const nodes2025 = build2025SeedNodes();
-        variants.push({
-          id: "preset_2025",
-          name: "Штатное расписание 2025",
-          description: "Штатная расстановка на 31.12.2025 (128 сотрудников, 123 ставки)",
-          savedAt: "2025-12-31T00:00:00.000Z",
-          nodes: nodes2025,
-          interactions: [],
-          positionOverrides: {},
-          collapsedInChartIds: computeInitialCollapsed(nodes2025),
-          themeId: DEFAULT_THEME_ID,
-          chartZoom: 1,
-          chartScrollLeft: 0,
-          chartScrollTop: 0,
-          taxParams: DEFAULT_TAX_PARAMS,
-        });
-        return variants;
-      })(),
-      currentVariantId: "preset_2023",
+      // Встроенные варианты «ШР 2023» / «ШР 2025» убраны:
+      // расписания хранятся в базе (меню «Файл»), локальные варианты
+      // создаёт сам пользователь через «Варианты».
+      savedVariants: [],
+      currentVariantId: null,
       isDirty: false,
 
       selectNode: (id) => set({ selectedId: id }),
@@ -889,64 +854,27 @@ export const useOrgStore = create<OrgState>()(
     }),
     {
       name: "org-fot-store-v2",
-      version: 5,
+      version: 6,
       migrate: (persistedState: unknown, version: number) => {
         const state = persistedState as Partial<OrgState> | undefined;
         if (!state || !Array.isArray(state.nodes)) {
           return persistedState as OrgState;
         }
 
-        // Версия 5: добавляем предустановленные варианты, если их нет
-        if (version < 5) {
+        // Версия 6: убираем встроенные варианты «ШР 2023» / «ШР 2025» —
+        // расписания теперь хранятся в базе (меню «Файл»). Локальные
+        // варианты, созданные пользователем, не трогаем.
+        if (version < 6) {
           const savedVariants = state.savedVariants ?? [];
-          const has2023 = savedVariants.some(
-            (v) => v.id === "preset_2023",
+          const withoutPresets = savedVariants.filter(
+            (v) => v.id !== "preset_2023" && v.id !== "preset_2025",
           );
-          const has2025 = savedVariants.some(
-            (v) => v.id === "preset_2025",
-          );
-          if (!has2023 || !has2025) {
-            const newVariants = [...savedVariants];
-            if (!has2023) {
-              newVariants.push({
-                id: "preset_2023",
-                name: "Штатное расписание 2023",
-                description:
-                  "Штатная расстановка на 31.12.2023 (212 сотрудников, 200.73 ставок)",
-                savedAt: "2023-12-31T00:00:00.000Z",
-                nodes: buildSeedNodes(),
-                interactions: buildSeedInteractions(buildSeedNodes()).map(
-                  (i) => ({ id: makeId("int"), ...i }),
-                ),
-                positionOverrides: {},
-                collapsedInChartIds: computeInitialCollapsed(buildSeedNodes()),
-                themeId: DEFAULT_THEME_ID,
-                chartZoom: 1,
-                chartScrollLeft: 0,
-                chartScrollTop: 0,
-                taxParams: DEFAULT_TAX_PARAMS,
-              });
-            }
-            if (!has2025) {
-              const nodes2025 = build2025SeedNodes();
-              newVariants.push({
-                id: "preset_2025",
-                name: "Штатное расписание 2025",
-                description:
-                  "Штатная расстановка на 31.12.2025 (128 сотрудников, 123 ставки)",
-                savedAt: "2025-12-31T00:00:00.000Z",
-                nodes: nodes2025,
-                interactions: [],
-                positionOverrides: {},
-                collapsedInChartIds: computeInitialCollapsed(nodes2025),
-                themeId: DEFAULT_THEME_ID,
-                chartZoom: 1,
-                chartScrollLeft: 0,
-                chartScrollTop: 0,
-                taxParams: DEFAULT_TAX_PARAMS,
-              });
-            }
-            (state as OrgState).savedVariants = newVariants;
+          (state as OrgState).savedVariants = withoutPresets;
+          if (
+            state.currentVariantId === "preset_2023" ||
+            state.currentVariantId === "preset_2025"
+          ) {
+            (state as OrgState).currentVariantId = null;
           }
         }
 
