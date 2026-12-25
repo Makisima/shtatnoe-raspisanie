@@ -56,6 +56,8 @@ interface DbVariantInfo {
   authorName?: string | null;
   createdAt?: string;
   updatedAt?: string;
+  /** Сколько узлов сохранено в снимке варианта (GET /api/variants) */
+  nodeCount?: number;
 }
 
 /** Снимок активного расписания — то, что уходит в базу и в файл выгрузки */
@@ -179,6 +181,15 @@ const CSV_STATUS_LABELS: Record<string, string> = {
   external_plurality: "Внешнее совместительство",
   vacant: "Вакансия",
 };
+
+/** «1 узел / 2 узла / 5 узлов» */
+function pluralNodes(n: number): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return `${n} узел`;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return `${n} узла`;
+  return `${n} узлов`;
+}
 
 const fmtNum = (v: number): string =>
   String(Math.round(v * 100) / 100).replace(".", ",");
@@ -974,7 +985,8 @@ export function FileMenu() {
             <DialogDescription>
               Выбранное расписание будет открыто в приложении и станет текущим
               для всех пользователей. Несохранённые изменения в активном
-              расписании будут потеряны.
+              расписании будут потеряны. Другие сохранённые
+              варианты при этом не изменяются.
             </DialogDescription>
           </DialogHeader>
 
@@ -1029,6 +1041,11 @@ export function FileMenu() {
                                 Текущее
                               </span>
                             )}
+                          {typeof v.nodeCount === "number" && (
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                              {pluralNodes(v.nodeCount)}
+                            </span>
+                          )}
                           </div>
                           {v.description && (
                             <p className="mt-0.5 text-xs text-muted-foreground">

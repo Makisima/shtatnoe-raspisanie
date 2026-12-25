@@ -10,6 +10,16 @@ import type { OrgTreeSnapshot } from '@/lib/types'
 // GET /api/variants — список кратких карточек сохранённых расписаний.
 // Используется меню «Файл → Открыть из базы…» и списком недавних.
 // Возвращает только метаданные (без payload) — список лёгкий.
+/** Число узлов в сохранённом снимке (payload хранится JSON-строкой) */
+function countSnapshotNodes(payload: string): number {
+  try {
+    const parsed = JSON.parse(payload) as { nodes?: unknown }
+    return Array.isArray(parsed.nodes) ? parsed.nodes.length : 0
+  } catch {
+    return 0
+  }
+}
+
 export async function GET() {
   const session = await getServerSession(authOptions)
   if (!canView(session)) {
@@ -19,7 +29,8 @@ export async function GET() {
   try {
     const rows = await db.variant.findMany({
       orderBy: { updatedAt: 'desc' },
-
+      // автор нужен для карточки варианта; без include поле author всегда null
+      include: { author: { select: { name: true, email: true } } },
     })
 
     return NextResponse.json(
@@ -32,6 +43,9 @@ export async function GET() {
         authorName: r.author?.name ?? r.author?.email ?? null,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
+        // число узлов в сохранённом снимке — чтобы в списке было видно,
+        // отличаются ли варианты по содержимому
+        nodeCount: countSnapshotNodes(r.payload),
       })),
     )
   } catch (e) {
