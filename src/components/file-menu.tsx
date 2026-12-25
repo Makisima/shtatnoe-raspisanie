@@ -417,6 +417,7 @@ export function FileMenu() {
           .filter((n) => n.type === "company" || n.type === "department")
           .map((n) => n.id),
         currentVariantId: id,
+        activeVariantName: data.name ?? null,
         isDirty: false,
       });
 
@@ -455,7 +456,11 @@ export function FileMenu() {
       toast.success(`Расписание «${currentDbName}» удалено из базы`);
       removeRecentId(currentVariantId);
       // На экране текущее состояние остаётся — его можно сохранить под новым именем
-      useOrgStore.setState({ currentVariantId: null, isDirty: true });
+      useOrgStore.setState({
+        currentVariantId: null,
+        activeVariantName: null,
+        isDirty: true,
+      });
       setCurrentDbVariantName(null);
       setShowDeleteConfirm(false);
       void refreshDbVariants();
@@ -495,6 +500,7 @@ export function FileMenu() {
       selectedId: companyNode.id,
       taxParams: { ...DEFAULT_TAX_PARAMS },
       currentVariantId: null,
+      activeVariantName: null,
       isDirty: true,
     });
 
@@ -578,7 +584,11 @@ export function FileMenu() {
         return;
       }
       const created = await res.json();
-      useOrgStore.setState({ currentVariantId: created.id, isDirty: false });
+      useOrgStore.setState({
+        currentVariantId: created.id,
+        activeVariantName: created.name ?? name,
+        isDirty: false,
+      });
       setCurrentDbVariantName(created.name);
       pushRecentId(created.id);
       toast.success(`Сохранено в базе: «${created.name}»`);
@@ -713,6 +723,7 @@ export function FileMenu() {
         taxParams: data.taxParams || useOrgStore.getState().taxParams,
         isDirty: true,
         currentVariantId: null,
+        activeVariantName: null,
       });
 
       // Загруженное из файла становится живым деревом в базе

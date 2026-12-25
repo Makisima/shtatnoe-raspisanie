@@ -32,6 +32,8 @@ export function CompanyHeader() {
   const currentVariant = useOrgStore((s) =>
     s.savedVariants.find((v) => v.id === s.currentVariantId),
   );
+  // Название активного варианта из базы (заполняется меню «Файл» при открытии/сохранении)
+  const activeVariantName = useOrgStore((s) => s.activeVariantName);
   const isDirty = useOrgStore((s) => s.isDirty);
   const taxParams = useOrgStore((s) => s.taxParams);
   const [showVariants, setShowVariants] = useState(false);
@@ -81,10 +83,10 @@ export function CompanyHeader() {
               {root.name}
             </h1>
             <p className="truncate text-[11px] text-muted-foreground sm:text-xs">
-              {currentVariant ? (
+              {currentVariant || activeVariantName ? (
                 <>
                   <span className="font-medium text-foreground">
-                    {currentVariant.name}
+                    {currentVariant?.name ?? activeVariantName}
                   </span>
                   {isDirty && (
                     <span className="ml-1 text-amber-600 dark:text-amber-400">

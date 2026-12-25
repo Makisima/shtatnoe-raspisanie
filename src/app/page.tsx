@@ -15,6 +15,7 @@ import { PositionCard } from "@/components/position-card";
 import { InteractionsPanel } from "@/components/interactions-panel";
 import { OrgActionsPanel } from "@/components/org-actions-panel";
 import { FloatingWindowMenu } from "@/components/floating-window-menu";
+import { ActiveScheduleBar } from "@/components/active-schedule-bar";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -98,6 +99,9 @@ export default function Home() {
     <div className="flex h-[100dvh] flex-col bg-background text-foreground">
       <FloatingWindowMenu />
       {showHeader && <CompanyHeader />}
+
+      {/* Строка активного расписания — видна всегда, даже когда шапка скрыта */}
+      <ActiveScheduleBar />
 
       <div className="flex min-h-0 flex-1 flex-col lg:hidden">
         <div className="flex items-center gap-1 overflow-x-auto border-b bg-muted/20 px-2 py-1.5">
