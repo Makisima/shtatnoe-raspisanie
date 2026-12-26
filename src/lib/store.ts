@@ -57,6 +57,8 @@ interface OrgState {
   // Сохранённые варианты
   savedVariants: SavedVariant[];
   currentVariantId: string | null;
+  /** Название активного расписания (вариант из базы или локальный). null — расписание не сохранено как вариант */
+  activeVariantName: string | null;
   /** Признак того, что после загрузки варианта были несохранённые изменения */
   isDirty: boolean;
 
@@ -227,6 +229,7 @@ export const useOrgStore = create<OrgState>()(
       // создаёт сам пользователь через «Варианты».
       savedVariants: [],
       currentVariantId: null,
+      activeVariantName: null,
       isDirty: false,
 
       selectNode: (id) => set({ selectedId: id }),
@@ -715,6 +718,7 @@ export const useOrgStore = create<OrgState>()(
         set((st) => ({
           savedVariants: [...st.savedVariants, variant],
           currentVariantId: id,
+          activeVariantName: variant.name,
           isDirty: false,
         }));
         return id;
@@ -741,6 +745,9 @@ export const useOrgStore = create<OrgState>()(
               : v,
           ),
           currentVariantId: id,
+          activeVariantName:
+            st.savedVariants.find((v) => v.id === id)?.name ??
+            st.activeVariantName,
           isDirty: false,
         }));
       },
@@ -768,6 +775,7 @@ export const useOrgStore = create<OrgState>()(
             .filter((n) => n.type === "company" || n.type === "department")
             .map((n) => n.id),
           currentVariantId: id,
+          activeVariantName: variant.name,
           isDirty: false,
         });
       },
@@ -777,6 +785,8 @@ export const useOrgStore = create<OrgState>()(
           savedVariants: s.savedVariants.filter((v) => v.id !== id),
           currentVariantId:
             s.currentVariantId === id ? null : s.currentVariantId,
+          activeVariantName:
+            s.currentVariantId === id ? null : s.activeVariantName,
         })),
 
       renameVariant: (id, name) =>
@@ -784,6 +794,10 @@ export const useOrgStore = create<OrgState>()(
           savedVariants: s.savedVariants.map((v) =>
             v.id === id ? { ...v, name: name.trim() || v.name } : v,
           ),
+          // Если переименовали активный вариант — обновляем и название в статус-баре
+          ...(s.currentVariantId === id
+            ? { activeVariantName: name.trim() || s.activeVariantName }
+            : {}),
         })),
 
       load2025Seed: () => {
@@ -803,6 +817,7 @@ export const useOrgStore = create<OrgState>()(
           chartScrollLeft: 0,
           chartScrollTop: 0,
           currentVariantId: null,
+          activeVariantName: null,
           isDirty: true,
         });
       },
@@ -827,6 +842,7 @@ export const useOrgStore = create<OrgState>()(
           chartScrollLeft: 0,
           chartScrollTop: 0,
           currentVariantId: null,
+          activeVariantName: null,
           isDirty: false,
         });
       },
@@ -848,6 +864,7 @@ export const useOrgStore = create<OrgState>()(
           chartScrollLeft: 0,
           chartScrollTop: 0,
           currentVariantId: null,
+          activeVariantName: null,
           isDirty: true,
         });
       },

@@ -23,37 +23,63 @@
 import { useOrgStore } from "./store";
 import type { OrgNode, TaxParams, Interaction } from "./types";
 
-/** Загрузить данные с сервера → заполнить store */
+/**
+ * Загрузить данные с сервера → заполнить store.
+ *
+ * Сразу после включения VPN первые запросы к Supabase могут падать
+ * (P1017 «Server has closed the connection», ошибка 10054) — соединения
+ * прогреваются ~30–60 секунд. Поэтому при неудаче запрос повторяется
+ * автоматически с растущей паузой, прежде чем сдаться.
+ */
+const SYNC_ATTEMPTS = 4;
+
 export async function syncFromServer(): Promise<void> {
-  try {
-    const res = await fetch("/api/org/tree");
-    if (!res.ok) {
-      console.warn("[sync] /api/org/tree returned", res.status);
+  for (let attempt = 1; attempt <= SYNC_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch("/api/org/tree");
+      if (!res.ok) {
+        console.warn(
+          `[sync] /api/org/tree returned ${res.status} (попытка ${attempt}/${SYNC_ATTEMPTS})`,
+        );
+        if (attempt < SYNC_ATTEMPTS) {
+          await new Promise((r) => setTimeout(r, 3000 * attempt));
+          continue;
+        }
+        return;
+      }
+
+      const data = await res.json();
+
+      // Нормализация: сервер может вернуть tree или nodes
+      const rawNodes = data.nodes || data.tree || [];
+
+      // Flatten вложенного дерева в плоский массив (сервер возвращает nested)
+      const flatNodes = flattenTree(rawNodes);
+
+      const taxParams = data.taxParams;
+      const interactions = data.interactions || [];
+
+      // Заполняем store данными с сервера
+      useOrgStore.setState({
+        nodes: flatNodes,
+        taxParams: taxParams || useOrgStore.getState().taxParams,
+        interactions,
+      });
+
+      console.log(
+        `[sync] Загружено с сервера: ${flatNodes.length} узлов, ${interactions.length} связей (попытка ${attempt})`
+      );
       return;
+    } catch (err) {
+      console.error(
+        `[sync] Ошибка загрузки с сервера (попытка ${attempt}/${SYNC_ATTEMPTS}):`,
+        err
+      );
+      if (attempt < SYNC_ATTEMPTS) {
+        await new Promise((r) => setTimeout(r, 3000 * attempt));
+        continue;
+      }
     }
-    const data = await res.json();
-
-    // Нормализация: сервер может вернуть tree или nodes
-    const rawNodes = data.nodes || data.tree || [];
-
-    // Flatten вложенного дерева в плоский массив (сервер возвращает nested)
-    const flatNodes = flattenTree(rawNodes);
-
-    const taxParams = data.taxParams;
-    const interactions = data.interactions || [];
-
-    // Заполняем store данными с сервера
-    useOrgStore.setState({
-      nodes: flatNodes,
-      taxParams: taxParams || useOrgStore.getState().taxParams,
-      interactions,
-    });
-
-    console.log(
-      `[sync] Загружено с сервера: ${flatNodes.length} узлов, ${interactions.length} связей`
-    );
-  } catch (err) {
-    console.error("[sync] Ошибка загрузки с сервера:", err);
   }
 }
 
