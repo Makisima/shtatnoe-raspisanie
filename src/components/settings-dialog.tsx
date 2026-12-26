@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useOrgStore } from "@/lib/store";
 import { useWindowStore } from "@/lib/window-store";
-import { exportOrgData } from "@/lib/store";
 import { PRESET_THEMES, getThemeById } from "@/lib/themes";
 import {
   Dialog,
@@ -21,9 +20,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { Check, Palette, Eye, Download, PanelTop, PanelLeft, PanelRight } from "lucide-react";
+import { Check, Palette, Eye, PanelTop, PanelLeft, PanelRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
 
 interface Props {
   open: boolean;
@@ -45,19 +43,6 @@ export function SettingsDialog({ open, onOpenChange }: Props) {
     setTheme(id);
   };
 
-  const handleExport = () => {
-    const data = exportOrgData();
-    const blob = new Blob([data], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `shtatnoe-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Файл сохранён");
-    onOpenChange(false);
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-auto">
@@ -67,12 +52,12 @@ export function SettingsDialog({ open, onOpenChange }: Props) {
             Настройки
           </DialogTitle>
           <DialogDescription>
-            Цветовая гамма, видимость окон и экспорт данных.
+            Цветовая гамма и видимость окон.
           </DialogDescription>
         </DialogHeader>
 
         <Tabs defaultValue="colors" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="colors" className="gap-1.5">
               <Palette className="h-3.5 w-3.5" />
               Цветовая гамма
@@ -80,10 +65,6 @@ export function SettingsDialog({ open, onOpenChange }: Props) {
             <TabsTrigger value="windows" className="gap-1.5">
               <Eye className="h-3.5 w-3.5" />
               Видимость окон
-            </TabsTrigger>
-            <TabsTrigger value="export" className="gap-1.5">
-              <Download className="h-3.5 w-3.5" />
-              Экспорт
             </TabsTrigger>
           </TabsList>
 
@@ -179,46 +160,6 @@ export function SettingsDialog({ open, onOpenChange }: Props) {
                 Только схема
               </Button>
             </div>
-          </TabsContent>
-
-          {/* ─── Вкладка 3: Экспорт ─── */}
-          <TabsContent value="export" className="mt-4 space-y-4">
-            <div className="rounded-md border p-4 bg-muted/20">
-              <div className="flex items-start gap-3">
-                <Download className="h-5 w-5 text-primary shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-medium text-sm">Экспорт штатного расписания</div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Выгрузить текущее состояние приложения в JSON-файл. Файл содержит
-                    структуру штатного расписания, налоговые параметры, связи и настройки.
-                    В файле только вымышленные ФИО — безопасно для передачи.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-1 text-sm">
-              <div className="font-medium">Содержимое файла:</div>
-              <ul className="ml-4 list-disc text-xs text-muted-foreground space-y-0.5">
-                <li>Все узлы (компания, подразделения, должности, сотрудники)</li>
-                <li>Связи взаимодействия</li>
-                <li>Налоговые ставки и предельные базы</li>
-                <li>Позиции карточек на схеме</li>
-                <li>Цветовая схема</li>
-                <li>Сохранённые варианты ШР</li>
-                <li>Дата экспорта</li>
-              </ul>
-            </div>
-
-            <div className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
-              ✅ Файл содержит <strong>только вымышленные ФИО</strong> — данные берутся
-              из памяти приложения. Реальные ФИО не попадают в экспорт.
-            </div>
-
-            <Button onClick={handleExport} className="w-full">
-              <Download className="h-4 w-4 mr-2" />
-              Скачать JSON
-            </Button>
           </TabsContent>
         </Tabs>
       </DialogContent>

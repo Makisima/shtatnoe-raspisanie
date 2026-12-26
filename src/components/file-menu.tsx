@@ -37,6 +37,16 @@ import {
 } from "lucide-react";
 import { useOrgStore } from "@/lib/store";
 import { DEFAULT_TAX_PARAMS } from "@/lib/taxes";
+import {
+  getLastScheduleHandle,
+  setLastScheduleHandle,
+  type StartIn,
+} from "@/lib/last-dir";
+import {
+  formatVariantSummary,
+  summarizeNodes,
+  type VariantSummary,
+} from "@/lib/variant-summary";
 import { generateFictionalNames, anonymizeNodes } from "@/lib/name-generator";
 import { toast } from "sonner";
 import type { OrgNode } from "@/lib/types";
@@ -56,8 +66,8 @@ interface DbVariantInfo {
   authorName?: string | null;
   createdAt?: string;
   updatedAt?: string;
-  /** Сколько узлов сохранено в снимке варианта (GET /api/variants) */
-  nodeCount?: number;
+  /** Состав снимка: действующие сотрудники, подразделения, вакансии (GET /api/variants) */
+  summary?: VariantSummary;
 }
 
 /** Снимок активного расписания — то, что уходит в базу и в файл выгрузки */
@@ -82,6 +92,18 @@ interface SavePickerTypes {
 interface SavePickerOptions {
   suggestedName?: string;
   types?: SavePickerTypes[];
+  /** Где открыть диалог: сохранённый handle файла/папки или известная папка */
+  startIn?: StartIn;
+}
+/** Handle файла, выбранного через showOpenFilePicker (нам нужен только getFile) */
+interface LoadFileHandle {
+  getFile(): Promise<File>;
+}
+interface OpenPickerOptions {
+  types?: SavePickerTypes[];
+  multiple?: boolean;
+  /** Где открыть диалог: сохранённый handle файла/папки или известная папка */
+  startIn?: StartIn;
 }
 interface ExportWritable {
   write(data: string | Blob | BufferSource): Promise<void>;
@@ -92,6 +114,9 @@ interface ExportFileHandle {
 }
 type SavePickerWindow = Window & {
   showSaveFilePicker?: (options?: SavePickerOptions) => Promise<ExportFileHandle>;
+};
+type OpenPickerWindow = Window & {
+  showOpenFilePicker?: (options?: OpenPickerOptions) => Promise<LoadFileHandle[]>;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -182,13 +207,16 @@ const CSV_STATUS_LABELS: Record<string, string> = {
   vacant: "Вакансия",
 };
 
-/** «1 узел / 2 узла / 5 узлов» */
-function pluralNodes(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return `${n} узел`;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return `${n} узла`;
-  return `${n} узлов`;
+/** Подсказка бейджа сводки: полная детализация с числом ставок и должностей */
+function summaryTitle(s: VariantSummary, fmt: (v: number) => string): string {
+  const parts = [
+    `Действующих сотрудников: ${s.employees}`,
+    `ставок: ${fmt(s.totalRate)}`,
+    `подразделений: ${s.departments}`,
+    `должностей: ${s.positions}`,
+  ];
+  if (s.vacancies > 0) parts.push(`вакансий: ${s.vacancies}`);
+  return parts.join(" · ");
 }
 
 const fmtNum = (v: number): string =>
@@ -278,6 +306,9 @@ async function replaceServerTree(
 // Компонент
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Сколько раз повторять загрузку списка из базы при ошибке соединения (P1017 и т.п.) */
+const DB_LIST_ATTEMPTS = 4;
+
 export function FileMenu() {
   const [showLoadDialog, setShowLoadDialog] = useState(false);
   const [anonymize, setAnonymize] = useState(true);
@@ -299,6 +330,8 @@ export function FileMenu() {
   const [dbVariants, setDbVariants] = useState<DbVariantInfo[]>([]);
   const [dbLoading, setDbLoading] = useState(false);
   const [dbError, setDbError] = useState<string | null>(null);
+  /** Статус автоматических повторов («Соединение с базой… попытка 2 из 4») */
+  const [dbStatus, setDbStatus] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [confirmOpenId, setConfirmOpenId] = useState<string | null>(null);
 
@@ -357,19 +390,39 @@ export function FileMenu() {
   const recentVariants = [...localRecent, ...restRecent].slice(0, 3);
 
   // ─── Список вариантов из базы ───
+  // После включения VPN первые запросы к Supabase часто падают с P1017
+  // («Server has closed the connection», ошибка 10054) — соединения «прогреваются»
+  // ~30–60 секунд. Поэтому при ошибке делаем автоматические повторы с паузой,
+  // и только если все неудачные — показываем кнопку «Повторить».
   async function refreshDbVariants(): Promise<void> {
     setDbLoading(true);
+    setDbError(null);
     try {
-      const res = await fetch("/api/variants");
-      if (!res.ok) {
-        setDbError("Не удалось получить список из базы");
-        return;
+      for (let attempt = 1; attempt <= DB_LIST_ATTEMPTS; attempt++) {
+        try {
+          const res = await fetch("/api/variants");
+          if (!res.ok) {
+            throw new Error(`код ${res.status}`);
+          }
+          const list = await res.json();
+          setDbVariants(Array.isArray(list) ? list : []);
+          setDbError(null);
+          setDbStatus(null);
+          return;
+        } catch (err) {
+          if (attempt === DB_LIST_ATTEMPTS) {
+            throw err;
+          }
+          const waitSec = 3 * attempt;
+          setDbStatus(
+            `Не удалось подключиться к базе (попытка ${attempt} из ${DB_LIST_ATTEMPTS}). Повтор через ${waitSec} с…`,
+          );
+          await new Promise((r) => setTimeout(r, waitSec * 1000));
+        }
       }
-      const list = await res.json();
-      setDbVariants(Array.isArray(list) ? list : []);
-      setDbError(null);
     } catch {
-      setDbError("Нет связи с базой");
+      setDbStatus(null);
+      setDbError("Не удалось получить список из базы");
     } finally {
       setDbLoading(false);
     }
@@ -423,7 +476,9 @@ export function FileMenu() {
 
       setCurrentDbVariantName(data.name);
       pushRecentId(id);
-      toast.success(`Открыто: «${data.name}» (${nodes.length} узлов)`);
+      toast.success(
+        `Открыто: «${data.name}» — ${formatVariantSummary(summarizeNodes(nodes))}`,
+      );
       setShowOpenDialog(false);
     } catch (err) {
       toast.error("Ошибка открытия: " + (err as Error).message);
@@ -632,25 +687,44 @@ export function FileMenu() {
       // Выбор папки и имени (Chrome/Edge)
       const picker = (window as unknown as SavePickerWindow).showSaveFilePicker;
       if (picker) {
-        try {
-          const handle = await picker({
-            suggestedName: name,
-            types: [
-              {
-                description: isJson ? "Файл выгрузки (.json)" : "Таблица (.csv)",
-                accept: { [mime]: [`.${ext}`] },
-              },
-            ],
-          });
+        const saveVia = async (opts: SavePickerOptions): Promise<void> => {
+          const handle = await picker(opts);
           const writable = await handle.createWritable();
           await writable.write(content);
           await writable.close();
+          // Запоминаем папку сохранения — следующие «Выгрузить…» и
+          // «Загрузить из файла…» откроются в ней же
+          await setLastScheduleHandle(handle);
           toast.success(`Файл сохранён: ${name}`);
           setShowExportDialog(false);
+        };
+
+        // Диалог откроется там, где в последний раз сохраняли/загружали расписание
+        const last = await getLastScheduleHandle();
+        const baseOpts: SavePickerOptions = {
+          suggestedName: name,
+          types: [
+            {
+              description: isJson ? "Файл выгрузки (.json)" : "Таблица (.csv)",
+              accept: { [mime]: [`.${ext}`] },
+            },
+          ],
+        };
+        try {
+          await saveVia(
+            last ? { ...baseOpts, startIn: last } : { ...baseOpts, startIn: "downloads" },
+          );
           return;
         } catch (err) {
           if ((err as Error)?.name === "AbortError") return; // отмена — не ошибка
-          // остальные ошибки — переходим к обычному скачиванию
+          try {
+            // handle мог «осиреть» (папку переехали/удалили) — повтор без startIn
+            await saveVia(baseOpts);
+            return;
+          } catch (err2) {
+            if ((err2 as Error)?.name === "AbortError") return;
+            // остальные ошибки — обычное скачивание ниже
+          }
         }
       }
 
@@ -708,13 +782,17 @@ export function FileMenu() {
           URL.revokeObjectURL(mappingUrl);
 
           toast.success(
-            `Загружено: ${nodes.length} узлов, ${mapping.length} ФИО анонимизировано. Файл соответствия скачан.`
+            `Загружено: ${formatVariantSummary(summarizeNodes(nodes))}, ${mapping.length} ФИО анонимизировано. Файл соответствия скачан.`
           );
         } else {
-          toast.success(`Загружено: ${nodes.length} узлов (нет ФИО для анонимизации)`);
+          toast.success(
+            `Загружено: ${formatVariantSummary(summarizeNodes(nodes))} (нет ФИО для анонимизации)`
+          );
         }
       } else {
-        toast.success(`Загружено: ${nodes.length} узлов (БЕЗ анонимизации!)`);
+        toast.success(
+          `Загружено: ${formatVariantSummary(summarizeNodes(nodes))} (БЕЗ анонимизации!)`
+        );
       }
 
       useOrgStore.setState({
@@ -755,6 +833,73 @@ export function FileMenu() {
     }
 
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  /**
+   * Выбор файла расписания.
+   * Chrome/Edge — через showOpenFilePicker с параметром startIn: диалог
+   * откроется в папке, где пользователь в последний раз сохранял или из
+   * которой загружал расписание. Firefox/Safari — обычный <input type="file">
+   * (там папку выбирает браузер, задать её нельзя).
+   */
+  const handlePickFile = async (): Promise<void> => {
+    const openPicker = (window as unknown as OpenPickerWindow).showOpenFilePicker;
+    if (!openPicker) {
+      fileInputRef.current?.click(); // Firefox/Safari — обычный выбор файла
+      return;
+    }
+
+    const baseOpts: OpenPickerOptions = {
+      multiple: false,
+      types: [
+        {
+          description: "Файл штатного расписания (.json)",
+          accept: { "application/json": [".json"] },
+        },
+      ],
+    };
+    /** [] — пользователь отменил, null — picker не сработал */
+    const open = async (
+      opts: OpenPickerOptions,
+    ): Promise<LoadFileHandle[] | null> => {
+      try {
+        return await openPicker(opts);
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return [];
+        return null;
+      }
+    };
+
+    try {
+      const last = await getLastScheduleHandle();
+      let picked = await open(
+        last ? { ...baseOpts, startIn: last } : { ...baseOpts, startIn: "downloads" },
+      );
+      if (picked === null) {
+        // сохранённый handle мог устареть — повтор без startIn
+        picked = await open(baseOpts);
+      }
+      if (picked === null) {
+        fileInputRef.current?.click(); // picker не открылся — обычный input
+        return;
+      }
+      if (picked.length === 0) return; // отмена
+
+      const handle = picked[0];
+      await setLastScheduleHandle(handle);
+      const file = await handle.getFile();
+      pendingFile.current = file;
+
+      if (anonymize) {
+        processFile(file, true);
+        setShowLoadDialog(false);
+      } else {
+        setShowWarning(true);
+      }
+    } catch {
+      // не удалось прочитать выбранный файл — запасной путь через input
+      fileInputRef.current?.click();
+    }
   };
 
   const confirmLoadWithoutAnonymize = () => {
@@ -1005,7 +1150,7 @@ export function FileMenu() {
             {dbLoading && dbVariants.length === 0 ? (
               <div className="flex items-center justify-center gap-2 rounded-md border border-dashed p-8 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Загрузка списка из базы…
+                {dbStatus ?? "Загрузка списка из базы…"}
               </div>
             ) : dbError ? (
               <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm">
@@ -1052,9 +1197,12 @@ export function FileMenu() {
                                 Текущее
                               </span>
                             )}
-                          {typeof v.nodeCount === "number" && (
-                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-                              {pluralNodes(v.nodeCount)}
+                          {v.summary && (
+                            <span
+                              className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground"
+                              title={summaryTitle(v.summary, fmtNum)}
+                            >
+                              {formatVariantSummary(v.summary)}
                             </span>
                           )}
                           </div>
@@ -1300,7 +1448,7 @@ export function FileMenu() {
               variant="outline"
               className="w-full"
               disabled={loading}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={handlePickFile}
             >
               {loading ? (
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -1309,6 +1457,10 @@ export function FileMenu() {
               )}
               Выбрать файл
             </Button>
+            <p className="text-xs text-muted-foreground">
+              Диалог откроется в папке, куда вы в последний раз сохраняли
+              расписание («Выгрузить…») или из которой загружали файл.
+            </p>
           </div>
         </DialogContent>
       </Dialog>

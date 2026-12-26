@@ -10,16 +10,13 @@ import {
   TrendingUp,
   PiggyBank,
   Calculator,
-  Layers,
   Settings,
   Percent,
   BookOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { exportOrgData } from "@/lib/store";
 import { ViewModeToggle } from "./view-mode-toggle";
 import { FileMenu } from "./file-menu";
-import { VariantsManager } from "./variants-manager";
 import { SettingsDialog } from "./settings-dialog";
 import { TaxSettingsDialog } from "./tax-settings-dialog";
 import { InstructionsListDialog } from "./instructions-list-dialog";
@@ -28,7 +25,6 @@ import { cn } from "@/lib/utils";
 export function CompanyHeader() {
   const nodes = useOrgStore((s) => s.nodes);
   const interactions = useOrgStore((s) => s.interactions);
-  const savedVariantsCount = useOrgStore((s) => s.savedVariants.length);
   const currentVariant = useOrgStore((s) =>
     s.savedVariants.find((v) => v.id === s.currentVariantId),
   );
@@ -36,7 +32,6 @@ export function CompanyHeader() {
   const activeVariantName = useOrgStore((s) => s.activeVariantName);
   const isDirty = useOrgStore((s) => s.isDirty);
   const taxParams = useOrgStore((s) => s.taxParams);
-  const [showVariants, setShowVariants] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showTaxSettings, setShowTaxSettings] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
@@ -57,17 +52,6 @@ export function CompanyHeader() {
       .sort((a, b) => b.rollup.monthlyFot - a.rollup.monthlyFot)
       .slice(0, 3);
   }, [nodes, root, taxParams]);
-
-  const handleExport = () => {
-    const data = exportOrgData();
-    const blob = new Blob([data], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `org-fot-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   if (!root || !rollup) return null;
 
@@ -137,30 +121,12 @@ export function CompanyHeader() {
             variant="outline"
             onClick={() => setShowSettings(true)}
             className="h-8 px-2 sm:px-3"
-            title="Настройки — цветовая гамма, видимость окон, экспорт данных"
+            title="Настройки"
           >
             <Settings className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Настройки</span>
-            <span className="hidden lg:inline text-[10px] text-muted-foreground">
-              цвета · окна · экспорт
-            </span>
           </Button>
           <ViewModeToggle />
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setShowVariants(true)}
-            className="h-8 px-2 sm:px-3"
-            title="Сохранённые варианты штатного расписания"
-          >
-            <Layers className="mr-1 h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Варианты</span>
-            {savedVariantsCount > 0 && (
-              <span className="ml-1 rounded bg-primary/15 px-1 text-[10px] font-semibold tabular-nums">
-                {savedVariantsCount}
-              </span>
-            )}
-          </Button>
         </div>
       </div>
 
@@ -236,7 +202,6 @@ export function CompanyHeader() {
         </div>
       )}
 
-      <VariantsManager open={showVariants} onOpenChange={setShowVariants} />
       <SettingsDialog open={showSettings} onOpenChange={setShowSettings} />
       <TaxSettingsDialog
         open={showTaxSettings}
