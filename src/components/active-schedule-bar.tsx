@@ -6,7 +6,7 @@
  * Показывает, с каким расписанием сейчас работаем:
  *  - название варианта (из базы или локального);
  *  - источник: «в базе» / «локальный» / «не сохранён»;
- *  - численность, узлы, связи;
+ *  - действующие сотрудники, подразделения, должности, связи;
  *  - статус изменений: «сохранено» или «есть несохранённые изменения».
  *
  * Размещается на главной странице под шапкой и видна ВСЕГДА —
@@ -21,7 +21,7 @@
 
 import { useMemo } from "react";
 import { useOrgStore } from "@/lib/store";
-import { rollupNode } from "@/lib/tree-utils";
+import { plural, summarizeNodes } from "@/lib/variant-summary";
 import { Database, FileText, HardDrive } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +30,6 @@ type VariantSource = "db" | "local" | "none";
 export function ActiveScheduleBar() {
   const nodes = useOrgStore((s) => s.nodes);
   const interactionsCount = useOrgStore((s) => s.interactions.length);
-  const taxParams = useOrgStore((s) => s.taxParams);
   const savedVariants = useOrgStore((s) => s.savedVariants);
   const currentVariantId = useOrgStore((s) => s.currentVariantId);
   const activeVariantName = useOrgStore((s) => s.activeVariantName);
@@ -50,10 +49,8 @@ export function ActiveScheduleBar() {
   const displayName = localVariant?.name ?? activeVariantName ?? null;
   const root = nodes.find((n) => n.type === "company");
 
-  const headcount = useMemo(() => {
-    if (!root) return 0;
-    return rollupNode(nodes, root.id, taxParams).headcount;
-  }, [nodes, root, taxParams]);
+  // Состав расписания: действующие сотрудники, подразделения, должности
+  const summary = useMemo(() => summarizeNodes(nodes), [nodes]);
 
   const badgeCls =
     "hidden shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium sm:inline-flex";
@@ -102,8 +99,25 @@ export function ActiveScheduleBar() {
         </span>
       )}
 
-      <span className="hidden shrink-0 tabular-nums text-muted-foreground md:inline">
-        · {headcount} сотр. · {nodes.length} узлов · {interactionsCount} связей
+      <span className="hidden shrink-0 tabular-nums text-muted-foreground lg:inline">
+        · {summary.employees}{" "}
+        {plural(summary.employees, "сотрудник", "сотрудника", "сотрудников")} ·{" "}
+        {summary.departments}{" "}
+        {plural(
+          summary.departments,
+          "подразделение",
+          "подразделения",
+          "подразделений",
+        )} · {summary.positions}{" "}
+        {plural(summary.positions, "должность", "должности", "должностей")} ·{" "}
+        {interactionsCount} {plural(interactionsCount, "связь", "связи", "связей")}
+      </span>
+
+      <span className="hidden shrink-0 tabular-nums text-muted-foreground md:inline lg:hidden">
+        · {summary.employees}{" "}
+        {plural(summary.employees, "сотр.", "сотр.", "сотр.")} · {summary.departments}{" "}
+        {plural(summary.departments, "подр.", "подр.", "подр.")} · {interactionsCount}{" "}
+        {plural(interactionsCount, "связь", "связи", "связей")}
       </span>
 
       <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">

@@ -23,6 +23,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatVariantSummary, summarizeNodes } from "@/lib/variant-summary";
 
 interface Props {
   open: boolean;
@@ -232,7 +233,7 @@ export function VariantsManager({ open, onOpenChange }: Props) {
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                               <span>Сохранён: {formatDate(v.savedAt)}</span>
                               <span>·</span>
-                              <span>{v.nodes.length} узлов</span>
+                              <span>{formatVariantSummary(summarizeNodes(v.nodes))}</span>
                               <span>·</span>
                               <span>{v.interactions.length} связей</span>
                               {Object.keys(v.positionOverrides).length > 0 && (
