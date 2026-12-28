@@ -16,9 +16,11 @@ import type { TaxParams } from '@/lib/types'
 // Тело: { nodes: OrgNode[] (плоский или вложенный список),
 //         interactions?: Interaction[], taxParams?: TaxParams }
 //
-// Атомарность: операции выполняются последовательно БЕЗ $transaction —
-// интерактивные транзакции Prisma ненадёжны через пулер Supabase (pgBouncer,
-// порт 6543). При сбое в середине операцию можно просто повторить.
+// Атомарность: замена выполняется в $transaction — при обрыве соединения
+// (P1017) или переполнении пула (P2024) база откатывается к прежнему дереву,
+// «половинного» состояния (deleteMany прошёл, createMany нет) не бывает.
+// maxWait и timeout транзакции увеличены: при «холодном» Supabase после
+// включения VPN получение соединения может занять 30–60 секунд.
 
 const VALID_TYPES = new Set(['company', 'department', 'position', 'employee'])
 
@@ -205,16 +207,21 @@ export async function POST(req: Request) {
     })
   })
 
-  // ─── Замена (последовательно, без $transaction — см. комментарий выше) ───
-  await db.interaction.deleteMany()
-  await db.orgNode.deleteMany()
+  // ─── Замена — атомарно (всё или ничего) ───
+  await db.$transaction(
+    async (tx) => {
+      await tx.interaction.deleteMany()
+      await tx.orgNode.deleteMany()
 
-  for (let i = 0; i < rows.length; i += 200) {
-    await db.orgNode.createMany({ data: rows.slice(i, i + 200) })
-  }
-  for (let i = 0; i < interactions.length; i += 200) {
-    await db.interaction.createMany({ data: interactions.slice(i, i + 200) })
-  }
+      for (let i = 0; i < rows.length; i += 200) {
+        await tx.orgNode.createMany({ data: rows.slice(i, i + 200) })
+      }
+      for (let i = 0; i < interactions.length; i += 200) {
+        await tx.interaction.createMany({ data: interactions.slice(i, i + 200) })
+      }
+    },
+    { maxWait: 30_000, timeout: 90_000 },
+  )
 
   if (body.taxParams && typeof body.taxParams === 'object') {
     await saveTaxParams(body.taxParams)

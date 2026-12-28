@@ -280,6 +280,40 @@ function buildExportCsv(): string {
   return "\uFEFF" + rows.map((r) => r.map(esc).join(";")).join("\r\n");
 }
 
+const DB_MUTATION_ATTEMPTS = 4;
+
+const dbSleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * fetch с автоповтором для изменений в базе (сохранение, замена дерева).
+ *
+ * «Холодный» Supabase после включения VPN: первые 30–60 секунд соединения
+ * рвутся (P1017), пул переполняется (P2024). Повторяем сетевые сбои и ошибки
+ * 5xx с растущей паузой — после прогрева попытка успешна. 4xx не повторяем:
+ * это ошибка запроса, а не соединения.
+ */
+async function fetchDbRetry(url: string, init: RequestInit): Promise<Response> {
+  let lastResponse: Response | null = null;
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= DB_MUTATION_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      if (res.ok || res.status < 500) return res;
+      lastResponse = res;
+    } catch (err) {
+      lastError = err;
+    }
+    if (attempt < DB_MUTATION_ATTEMPTS) {
+      console.warn(
+        `[db-retry] ${url} — попытка ${attempt}/${DB_MUTATION_ATTEMPTS} не удалась, повтор через ${3 * attempt} с`,
+      );
+      await dbSleep(3000 * attempt);
+    }
+  }
+  if (lastResponse) return lastResponse;
+  throw lastError instanceof Error ? lastError : new Error("сервер недоступен");
+}
+
 /** Заменить живое дерево на сервере (оно же — расписание для всех пользователей) */
 async function replaceServerTree(
   nodes: OrgNode[],
@@ -287,7 +321,7 @@ async function replaceServerTree(
   taxParams?: unknown,
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const res = await fetch("/api/org/replace", {
+    const res = await fetchDbRetry("/api/org/replace", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ nodes, interactions, taxParams }),
@@ -575,7 +609,7 @@ export function FileMenu() {
     if (isDbVariant && currentVariantId) {
       setSavingDb(true);
       try {
-        const res = await fetch(`/api/variants/${currentVariantId}`, {
+        const res = await fetchDbRetry(`/api/variants/${currentVariantId}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ payload: buildSnapshot() }),
@@ -624,7 +658,7 @@ export function FileMenu() {
     }
     setSavingDb(true);
     try {
-      const res = await fetch("/api/variants", {
+      const res = await fetchDbRetry("/api/variants", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

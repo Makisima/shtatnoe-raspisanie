@@ -53,7 +53,84 @@ export function CompanyHeader() {
       .slice(0, 3);
   }, [nodes, root, taxParams]);
 
-  if (!root || !rollup) return null;
+  // Панель кнопок шапки — одна на оба варианта шапки (полная и пустая),
+  // чтобы меню «Файл», «Налоги», «Инструкции» и «Настройки» были доступны
+  // всегда, даже когда структура ещё пуста.
+  const headerButtons = (
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
+      <FileMenu />
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => setShowTaxSettings(true)}
+        className="h-8 px-2 sm:px-3"
+        title="Налоги и выплаты — ставки НДФЛ, страховых взносов, предельные базы"
+      >
+        <Percent className="h-3.5 w-3.5" />
+        <span className="hidden md:inline">Налоги и выплаты</span>
+        <span className="hidden sm:inline md:hidden">Налоги</span>
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => setShowInstructions(true)}
+        className="h-8 px-2 sm:px-3"
+        title="Должностные инструкции — список всех должностей"
+      >
+        <BookOpen className="h-3.5 w-3.5" />
+        <span className="hidden md:inline">Должностные инструкции</span>
+        <span className="hidden sm:inline md:hidden">Инструкции</span>
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => setShowSettings(true)}
+        className="h-8 px-2 sm:px-3"
+        title="Настройки"
+      >
+        <Settings className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">Настройки</span>
+      </Button>
+      <ViewModeToggle />
+    </div>
+  );
+
+  // Структура пуста: шапка со статистикой не имеет смысла, но меню и кнопки
+  // должны оставаться доступными — иначе при пустой базе возникает замкнутый
+  // круг: нет дерева → нет меню → нечем открыть расписание из базы или файла.
+  // Рисуем шапку с заголовком-заглушкой и полной панелью кнопок.
+  if (!root || !rollup) {
+    return (
+      <div className="border-b bg-card">
+        <div className="flex flex-col gap-2 px-3 py-2 sm:px-4 sm:py-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 sm:h-10 sm:w-10">
+              <Building2 className="h-4 w-4 text-primary sm:h-5 sm:w-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-semibold leading-tight sm:text-lg">
+                Штатное расписание + ФОТ
+              </h1>
+              <p className="truncate text-[11px] text-muted-foreground sm:text-xs">
+                Структура пуста — откройте расписание из базы или из файла через
+                меню «Файл»
+              </p>
+            </div>
+          </div>
+          {headerButtons}
+        </div>
+        <SettingsDialog open={showSettings} onOpenChange={setShowSettings} />
+        <TaxSettingsDialog
+          open={showTaxSettings}
+          onOpenChange={setShowTaxSettings}
+        />
+        <InstructionsListDialog
+          open={showInstructions}
+          onOpenChange={setShowInstructions}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="border-b bg-card">
@@ -92,42 +169,7 @@ export function CompanyHeader() {
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
-          <FileMenu />
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setShowTaxSettings(true)}
-            className="h-8 px-2 sm:px-3"
-            title="Налоги и выплаты — ставки НДФЛ, страховых взносов, предельные базы"
-          >
-            <Percent className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Налоги и выплаты</span>
-            <span className="hidden sm:inline md:hidden">Налоги</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setShowInstructions(true)}
-            className="h-8 px-2 sm:px-3"
-            title="Должностные инструкции — список всех должностей"
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Должностные инструкции</span>
-            <span className="hidden sm:inline md:hidden">Инструкции</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setShowSettings(true)}
-            className="h-8 px-2 sm:px-3"
-            title="Настройки"
-          >
-            <Settings className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Настройки</span>
-          </Button>
-          <ViewModeToggle />
-        </div>
+        {headerButtons}
       </div>
 
       <div className="grid grid-cols-2 gap-1.5 px-3 pb-2 sm:grid-cols-3 sm:gap-2 sm:px-4 sm:pb-3 lg:grid-cols-6">
